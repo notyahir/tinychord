@@ -1,4 +1,4 @@
-// What the page classic.html does. tools/app.py serves it and answers /api/. Three parts: chord names (their
+// What the page classic.html does. tools/app/server.py serves it and answers /api/. Three parts: chord names (their
 // notes and how they are written), the Live view, and the Recording view.
 "use strict";
 const $ = id => document.getElementById(id);

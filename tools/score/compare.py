@@ -1,10 +1,10 @@
-"""Compare model versions in one results file of tools/evaluate.py, recording by recording.
+"""Compare model versions in one results file of tools/score/evaluate.py, recording by recording.
 
-  $PY -I tools/compare.py ireal_held clips_80s_pool_4_features_board_attention_16 \
+  $PY -I tools/score/compare.py ireal_held clips_80s_pool_4_features_board_attention_16 \
       board_distilled_every4 board_distilled_rank32_mrank32_every4_4bit_packed_half
-  $PY -I tools/compare.py guitarset_comp clips_80s_pool_4_features_board_attention_16 \
+  $PY -I tools/score/compare.py guitarset_comp clips_80s_pool_4_features_board_attention_16 \
       board_distilled_every4 board_distilled_rank32_mrank32_every4_4bit_packed_half --players 04 05
-  $PY -I tools/compare.py ireal_held clips_80s_pool_4_features_board_attention_16 \
+  $PY -I tools/score/compare.py ireal_held clips_80s_pool_4_features_board_attention_16 \
       board_distilled_every4 clips_20s_pool_4_features_board_attention_16:board_distilled_every4
 
 Run from the repo root. The first version named is the baseline. It prints each version's means under the
@@ -22,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
-REPO = Path(__file__).absolute().parent.parent
+REPO = Path(__file__).absolute().parent.parent.parent
 RULES = ["root", "maj_or_min", "true_sevenths", "mirex_majmin"]
 
 

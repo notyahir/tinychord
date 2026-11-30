@@ -7,11 +7,11 @@
 #   ./chords song.wav         the app, with that recording's chords worked out
 #                             (add --reference chords.lab to score it)
 #
-# The same without the app, printed in the terminal (tools/chords_of.py and tools/chords_live.py say how):
+# The same without the app, printed in the terminal (tools/app/chords_of.py and tools/app/chords_live.py say how):
 #   ./chords --terminal song.wav      ./chords --terminal --live      ./chords --terminal --mic
 #   ./chords --live 20                the board records 20 s from its line input, once
 #
-# tools/app.py is the app. The board is used when it is plugged in, answers, and no other program is using it.
+# tools/app/server.py is the app. The board is used when it is plugged in, answers, and no other program is using it.
 # The Python to use: $TINYCHORD_PYTHON, else the ChordFormer environment beside this repository, else python3.
 here="$(cd "$(dirname "$0")" && pwd -P)"
 python="${TINYCHORD_PYTHON:-$here/../harmony_analysis/ai_experiments/ireal_validation/models/envs/chordformer/bin/python}"
@@ -21,13 +21,13 @@ numbered() { echo "$1" | grep -q "^[0-9]"; }
 case "$1" in
     --terminal)
         shift
-        if [ "$1" = "--mic" ]; then shift; exec "$python" -I -B "$tools/chords_live.py" "$@"; fi
-        if [ "$1" = "--live" ] && ! numbered "$2"; then shift; exec "$python" -I -B "$tools/chords_live.py" --daisy "$@"; fi
-        exec "$python" -I -B "$tools/chords_of.py" "$@" ;;
+        if [ "$1" = "--mic" ]; then shift; exec "$python" -I -B "$tools/app/chords_live.py" "$@"; fi
+        if [ "$1" = "--live" ] && ! numbered "$2"; then shift; exec "$python" -I -B "$tools/app/chords_live.py" --daisy "$@"; fi
+        exec "$python" -I -B "$tools/app/chords_of.py" "$@" ;;
     --live)
-        if numbered "$2"; then exec "$python" -I -B "$tools/chords_of.py" "$@"; fi
-        shift; exec "$python" -I -B "$tools/app.py" --live "$@" ;;
-    --mic) shift; exec "$python" -I -B "$tools/app.py" --mic "$@" ;;
-    ""|-*) exec "$python" -I -B "$tools/app.py" "$@" ;;
-    *) file="$1"; shift; exec "$python" -I -B "$tools/app.py" --file "$file" "$@" ;;
+        if numbered "$2"; then exec "$python" -I -B "$tools/app/chords_of.py" "$@"; fi
+        shift; exec "$python" -I -B "$tools/app/server.py" --live "$@" ;;
+    --mic) shift; exec "$python" -I -B "$tools/app/server.py" --mic "$@" ;;
+    ""|-*) exec "$python" -I -B "$tools/app/server.py" "$@" ;;
+    *) file="$1"; shift; exec "$python" -I -B "$tools/app/server.py" --file "$file" "$@" ;;
 esac

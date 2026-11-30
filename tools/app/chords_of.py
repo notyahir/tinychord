@@ -41,13 +41,13 @@ import zlib
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # leave the thesis repo and the model folder untouched
-sys.path.insert(0, str(Path(__file__).absolute().parent))  # for the tools beside this one: -I leaves this folder off the path
+sys.path.insert(0, str(Path(__file__).absolute().parent.parent))  # tools/, for its other folders: -I leaves it off the path
 
 import numpy as np
 
-from board_check import (FRAMES_PER_SECOND, MAX_KEYS, SHOWN, asked_for, audio_from_board, check_room, exchange, fingerprint, from_frames, keys_needed, open_board,
+from board.board_check import (FRAMES_PER_SECOND, MAX_KEYS, SHOWN, asked_for, audio_from_board, check_room, exchange, fingerprint, from_frames, keys_needed, open_board,
                          per_frame, read_answer, run_on_board_patiently)
-from evaluate import ALL_BINS, HOP, REPO, SAMPLE_RATE, board_audio, build_frontend, build_runner, data_of, frame_step, frames_in, read_lab, write_lab
+from score.evaluate import ALL_BINS, HOP, REPO, SAMPLE_RATE, board_audio, build_frontend, build_runner, data_of, frame_step, frames_in, read_lab, write_lab
 
 POOL, ATTENTION = 4, "16"  # the setting every reported number uses: one attention key for 4 frames read, 16-bit attention
 

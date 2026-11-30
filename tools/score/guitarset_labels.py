@@ -15,13 +15,13 @@ A solo take carries its accompaniment's chords in both, though only the solo is 
 Writes labels/guitarset_leadsheet/<take>.lab and labels/guitarset_played/<take>.lab inside this repo.
 
 Run it from the repo root. -I keeps Python from loading code out of the downloaded folders:
-  python3 -I tools/guitarset_labels.py
+  python3 -I tools/score/guitarset_labels.py
 """
 import json
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).absolute().parent.parent
+REPO = Path(__file__).absolute().parent.parent.parent
 JAMS = REPO / "data/guitarset/annotation"
 
 

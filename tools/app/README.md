@@ -1,6 +1,6 @@
 # The app
 
-`tools/app.py` is a small web server that runs on the laptop only. `./chords` starts it and opens its page. The repository's README has the four screens; this page has the rest.
+`server.py` is a small web server that runs on the laptop only. `./chords` starts it and opens its page, a text screen with four parts: *Live* shows the chord sounding now, *Recording* lists files and their chords, *System* shows the model and the board, and *Tools* changes the model and the look. The arrow keys, Enter, Space and Esc work it, and a sound file can be dropped anywhere on it.
 
 ## Choosing a model
 
@@ -22,7 +22,7 @@ The text screen's address with `?watch` added shows the same screen but starts a
 | File | Job |
 |---|---|
 | `index.html`, `main.js` | The text screen; `main.js` wires the feed, the screens and the keys together |
-| `feed.js` | The only file of the text screen that talks to `app.py` (under `/api/`). It hands the screens a snapshot whenever something changes |
+| `feed.js` | The only file of the text screen that talks to `server.py` (under `/api/`). It hands the screens a snapshot whenever something changes |
 | `screens.js` | The four screens and the bottom line, built from the snapshot |
 | `tui.js` | A kit for an 80 by 25 text screen: tabs, rows, help, boxes. It knows nothing of TinyChord |
 | `widgets.js` | The rows of the Live screen that draw: the chord, the keyboard, the last 45 s, the level |

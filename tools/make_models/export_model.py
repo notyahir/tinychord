@@ -1,9 +1,9 @@
 """Export one whole ChordFormer model for the board, with a test clip and PyTorch's answers.
 
-  $PY tools/export_model.py        from the repo root
+  $PY -I tools/make_models/export_model.py        from the repo root
 
-Run as a program it exports fold 0 as released, into models/full/. tools/prune.py, tools/distill.py and
-tools/reexport.py build their models in PyTorch and call export(). It writes two files into models/<name>/:
+Run as a program it exports fold 0 as released, into models/full/. tools/make_models/prune.py, tools/make_models/distill.py and
+tools/make_models/reexport.py build their models in PyTorch and call export(). It writes two files into models/<name>/:
   data.bin         everything the board needs that is not code, in three parts:
                    the model: every weight. Big matrices as whole numbers with one scale per row (8 bits, or
                    fewer), the rest as floats.
@@ -12,7 +12,7 @@ tools/reexport.py build their models in PyTorch and call export(). It writes two
                    (from the float weights, and from the same rounded weights the board uses):
                    first the scores, then the chord the original decoder picks for every frame.
   clip_blocks.bin  what PyTorch has after each of the four blocks with the rounded weights,
-                   for finding where a port goes wrong. Only the laptop check reads it.
+                   for finding where a port goes wrong. No tool here reads it.
 
 The model part starts with three letters and a digit that say how it is laid out. "TCM": every big matrix
 whole. "TCL": feed-forward readouts may be low-rank. "TCR": any big matrix may be. "TCH": a "TCR" file with
@@ -29,7 +29,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.dont_write_bytecode = True  # leave the third-party model folder untouched
-sys.path.insert(0, str(Path(__file__).absolute().parent))  # for the tools beside this one: -I leaves this folder off the path
+sys.path.insert(0, str(Path(__file__).absolute().parent.parent))  # tools/, for its other folders: -I leaves it off the path
 
 import librosa
 import numpy as np
@@ -78,7 +78,7 @@ def rows_of(state, prefix):
 
 
 # Packs one big matrix in a "TCR" file: its rank, then one matrix (rank 0) or the low-rank pair's
-# two (tools/prune.py factorized: "<prefix>.0" goes down to the rank, "<prefix>.1" up again).
+# two (tools/make_models/prune.py factorized: "<prefix>.0" goes down to the rank, "<prefix>.1" up again).
 def matrix(state, prefix):
     if prefix + ".0.weight" not in state: return struct.pack("<I", 0) + linear(state, prefix + ".weight", prefix + ".bias")
     rank = state[prefix + ".0.weight"].shape[0]
@@ -86,7 +86,7 @@ def matrix(state, prefix):
     return struct.pack("<I", rank) + linear(state, prefix + ".0.weight", prefix + ".0.bias") + linear(state, prefix + ".1.weight", prefix + ".1.bias")
 
 
-# Packs attention's query, key and value matrix in a "TCR" file: low-rank when tools/prune.py
+# Packs attention's query, key and value matrix in a "TCR" file: low-rank when tools/make_models/prune.py
 # gave it a shared first step (in_proj_down, with no bias), else one matrix.
 def attention_in(state, name):
     down = name + ".self_attn.in_proj_down"
@@ -220,7 +220,7 @@ def heads(state, name):
 
 
 # The rank of a feed-forward module's readout: 0 for one full matrix, else the size of the
-# low-rank step between its two matrices (tools/prune.py --rank).
+# low-rank step between its two matrices (tools/make_models/prune.py --rank).
 def readout_rank(state, name):
     down = name + ".sequential.4.0.weight"
     return state[down].shape[0] if down in state else 0

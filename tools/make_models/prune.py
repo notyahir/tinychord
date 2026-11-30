@@ -1,6 +1,6 @@
 """Make ChordFormer smaller by removing parts of it, and export the result for the board.
 
-  $PY -I tools/prune.py --feed-forward 75 --heads 50        from the repo root
+  $PY -I tools/make_models/prune.py --feed-forward 75 --heads 50        from the repo root
 
 In each module some hidden numbers are computed first, and a last matrix, the readout, turns them into what
 the module adds to the stream. The tool runs the model as released over the ireal_fit tunes and records each
@@ -16,14 +16,14 @@ set, is never read.
   --order weights   feed-forward only: remove the units with the smallest weights, without any audio
   --no-repair       leave the kept parts' readout columns as they were instead of refitting them
   --clip-seconds S  the length of the clips the model is measured in (default 80)
-  --bits B          round the big matrices' weights to B bits instead of 8 (see tools/export_model.py)
+  --bits B          round the big matrices' weights to B bits instead of 8 (see tools/make_models/export_model.py)
   --packed          with --bits 4: store the weights two to a byte, which halves the big matrices
   --every N ...     also fold the depthwise kernels for a model shown every N-th frame, one export for each N
   --no-attention, --rank, --matrix-rank    see --help
 
 Writes models/<name>, where model_name() below gives the name: prune_<P> with _conv<P>, _heads<P> and the
 other settings added, then _every<N> for each N (models/full_every<N> when nothing is removed).
-tools/evaluate.py --models scores those on a dataset, and firmware/chordformer runs them on the board.
+tools/score/evaluate.py --models scores those on a dataset, and firmware/chordformer runs them on the board.
 The measurements are kept in eval/cache/ and reused: delete them to measure again.
 """
 import argparse
@@ -32,13 +32,13 @@ import sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # leave the thesis repo and the model folder untouched
-sys.path.insert(0, str(Path(__file__).absolute().parent))  # for the tools beside this one: -I leaves this folder off the path
+sys.path.insert(0, str(Path(__file__).absolute().parent.parent))  # tools/, for its other folders: -I leaves it off the path
 
 import numpy as np
 import torch
 
-from evaluate import FIRST_BIN, NUM_BINS, REPO, features_of, frames_in, recordings_of
-from export_model import HEAD_WIDTH, export, load_model
+from score.evaluate import FIRST_BIN, NUM_BINS, REPO, features_of, frames_in, recordings_of
+from make_models.export_model import HEAD_WIDTH, export, load_model
 
 RIDGE = 1e-3  # keeps the fits steady when hidden numbers move together: this share of their mean variance is added to each one's own
 REFIT_POOL, REFIT_SECONDS = 8, 40  # how the model is run for the convolution modules' second refit: as the board runs it
@@ -60,7 +60,7 @@ class Attention(torch.nn.Module):
         fill(self.out_proj, original.out_proj.weight.detach().numpy()[:, cols], original.out_proj.bias.detach().numpy())
         self.embed_dim, self.num_heads, self.pool, self.mixed = width, len(heads), pool, torch.nn.Identity()
         self.register_parameter("in_proj_down", None)  # with a low rank (make_low_rank), every frame goes through it first
-        self.linear = False  # linear attention instead of the softmax (tools/distill.py --linear-attention); the board's code has no such attention
+        self.linear = False  # linear attention instead of the softmax (tools/make_models/distill.py --linear-attention); the board's code has no such attention
 
     # The query, key and value matrix at a low rank: every frame first goes down to `down`'s rows,
     # which all three share, then up through in_proj_weight, now `up`. Averaging frames for a key

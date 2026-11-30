@@ -1,6 +1,6 @@
 """Score the board's chord recognizer on a whole dataset, next to the versions it descends from.
 
-  $PY -I tools/evaluate.py jsir
+  $PY -I tools/score/evaluate.py jsir
 
 Run from the repo root. -I keeps Python from loading code out of a downloaded data folder. Predictions:
 eval/predictions/<dataset>/<setting>/<version>/<recording>.lab. Scores: eval/results/<dataset>/<setting>.csv.
@@ -8,7 +8,7 @@ Recordings already predicted are skipped. The thesis repo gives the scoring rule
 labels and is never written to; its own predictions are scored as five_folds_whole. The datasets:
   jsir                   210 jazz recordings. The test set: choose nothing by looking at it.
   ireal                  40 rendered jazz tunes, for choosing settings
-  ireal_fit, ireal_held  every other tune of ireal. tools/prune.py measures on ireal_fit: judge on ireal_held.
+  ireal_fit, ireal_held  every other tune of ireal. tools/make_models/prune.py measures on ireal_fit: judge on ireal_held.
   guitarset_comp         GuitarSet's 180 accompaniment takes, one acoustic guitar, against the lead sheet
   guitarset_solo         its 180 solo takes, against the accompaniment's lead sheet, which is not in the audio
   guitarset_comp_played  guitarset_comp's predictions, against the chords worked out from the notes played
@@ -37,7 +37,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.dont_write_bytecode = True  # leave the thesis repo and the model folder untouched
-sys.path.insert(0, str(Path(__file__).absolute().parent))  # for the tools beside this one: -I leaves this folder off the path
+sys.path.insert(0, str(Path(__file__).absolute().parent.parent))  # tools/, for its other folders: -I leaves it off the path
 
 import numpy as np
 
@@ -51,7 +51,7 @@ FIRST_BIN, NUM_BINS, ALL_BINS = 18, 252, 288  # the model reads 252 of the CQT's
 # The versions, each a step closer to what runs on the board:
 #   five_folds_clips  the five released models averaged, on clips (PyTorch)
 #   one_fold_clips    the first model alone, on clips (PyTorch)
-#   board             the first model with 8-bit weights, by the board's own C++ code (tools/run_clips.cpp)
+#   board             the first model with 8-bit weights, by the board's own C++ code (tools/laptop/run_clips.cpp)
 # Plain board is models/full. board_NAME is the same code on models/NAME/data.bin.
 VERSIONS = ["five_folds_clips", "one_fold_clips", "board"]
 # What the input features are computed from:
@@ -61,7 +61,7 @@ VERSIONS = ["five_folds_clips", "one_fold_clips", "board"]
 #   clip               each clip by itself: its own tuning estimate and loudest value, silence beyond its ends
 #   clip_untuned       each clip by itself, without the tuning estimate
 #   board              each clip by itself, by the board's own front end (firmware/common/frontend.h, run on
-#                      the laptop by tools/audio_features.cpp) from 16-bit audio. It makes no tuning estimate.
+#                      the laptop by tools/laptop/audio_features.cpp) from 16-bit audio. It makes no tuning estimate.
 #   board_read         the same, computing only the frames the model reads: every 4th for a model that reads
 #                      every 4th frame. The clip's loudest value is then the loudest of those frames.
 #   codec              the same from audio at 48,000 samples a second, the rate of the board's codec, which
@@ -89,7 +89,7 @@ def recordings_of(dataset):
 
 
 # The file with a recording's reference chords. The jazz ones are in the thesis repo.
-# tools/guitarset_labels.py writes GuitarSet's two kinds.
+# tools/score/guitarset_labels.py writes GuitarSet's two kinds.
 def reference_of(dataset, name):
     if dataset.startswith("guitarset"): return REPO / "labels" / ("guitarset_played" if dataset.endswith("_played") else "guitarset_leadsheet") / f"{name}.lab"
     return THESIS / "labels" / SHARED.get(dataset, dataset) / f"{name}.lab"
@@ -105,7 +105,7 @@ def data_of(version):
     return REPO / "models" / ("full" if version == "board" else version[len("board_"):]) / "data.bin"
 
 
-# The step between the frames a model reads: 1, or the N of a model made with tools/prune.py --every N.
+# The step between the frames a model reads: 1, or the N of a model made with tools/make_models/prune.py --every N.
 def frame_step(data):
     with open(data, "rb") as file: header = file.read(24)
     return struct.unpack("<I", header[20:24])[0] if header[:4] == b"TCD2" else 1
@@ -220,14 +220,14 @@ def features_for(audio, whole, clip_frames, features):
 # once. The firmware is built the same way, so that both machines compute the same numbers.
 def build_runner(folder):
     runner = str(Path(folder) / "run_clips")
-    subprocess.run(["c++", "-std=c++14", "-O2", "-ffp-contract=off", "-o", runner, str(REPO / "tools/run_clips.cpp")], check=True)
+    subprocess.run(["c++", "-std=c++14", "-O2", "-ffp-contract=off", "-o", runner, str(REPO / "tools/laptop/run_clips.cpp")], check=True)
     return runner
 
 
 # Builds the laptop program that runs the board's audio front end, the same way. Returns its path.
 def build_frontend(folder):
     frontend = str(Path(folder) / "audio_features")
-    subprocess.run(["c++", "-std=c++14", "-O2", "-ffp-contract=off", "-o", frontend, str(REPO / "tools/audio_features.cpp")], check=True)
+    subprocess.run(["c++", "-std=c++14", "-O2", "-ffp-contract=off", "-o", frontend, str(REPO / "tools/laptop/audio_features.cpp")], check=True)
     return frontend
 
 

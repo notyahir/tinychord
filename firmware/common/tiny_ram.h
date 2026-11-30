@@ -21,7 +21,7 @@
 //
 // Pieces start on the 4-frame groups the matrix multiply uses, and every number is computed with the
 // same operations in the same order as in chordformer.h and decoder.h, so the scores, the fingerprints
-// and the chords are the same bytes (tools/tiny_check.cpp checks this against RunModel and DecodeChords).
+// and the chords are the same bytes (tools/laptop/tiny_check.cpp checks this against RunModel and DecodeChords).
 
 // One block of floats handed out in order and taken back in order: each stage takes its scratch and
 // gives it back when it ends.

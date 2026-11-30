@@ -5,8 +5,8 @@
 
 #include "chordformer.h"
 
-// Ways of comparing the network's results with a reference. Used by the board
-// program and by the laptop check, so both report the same things.
+// Ways of comparing the network's results with a reference, for the board
+// program's check of itself against PyTorch.
 
 // Returns the largest gap between two arrays.
 inline float LargestDifference(const float *ours, const float *theirs, size_t n)

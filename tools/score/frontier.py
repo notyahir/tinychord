@@ -1,11 +1,11 @@
 """Speed, size and accuracy for every model timed on the board, and which of them nothing beats.
 
-  $PY -I tools/frontier.py [--csv out.csv]
+  $PY -I tools/score/frontier.py [--csv out.csv]
 
 For each model it reads, and computes nothing it cannot read:
   - its size: the bytes of its network in models/<name>/data.bin (everything the board loads for it);
   - its board time: sound to chords, the board's front end, network and decoder per second of audio, from
-    tools/board_check.py's results on held-out iReal in 80 s clips (eval/results/ireal_held/, the files
+    tools/board/board_check.py's results on held-out iReal in 80 s clips (eval/results/ireal_held/, the files
     tagged fw_2026_11_23 with nothing, b, c or d after it; where a model has several, the latest tag counts);
   - its accuracy on the selection sets, scored the board's way (its code on the laptop, 80 s clips, decoded
     clip by clip): maj_or_min and true_sevenths, the mean over held-out iReal's 20 tunes and over GuitarSet
@@ -24,9 +24,9 @@ import sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # leave the thesis repo and the model folder untouched
-sys.path.insert(0, str(Path(__file__).absolute().parent))  # for the tools beside this one: -I leaves this folder off the path
+sys.path.insert(0, str(Path(__file__).absolute().parent.parent))  # tools/, for its other folders: -I leaves it off the path
 
-from evaluate import HOP, REPO, SAMPLE_RATE
+from score.evaluate import HOP, REPO, SAMPLE_RATE
 
 FRAMES_PER_SECOND = SAMPLE_RATE / HOP
 

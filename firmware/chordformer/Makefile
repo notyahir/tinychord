@@ -6,8 +6,8 @@ CPP_SOURCES = chordformer.cpp
 # Runs under the Daisy bootloader, executing from the QSPI flash.
 APP_TYPE = BOOT_QSPI
 
-# The data file holds the model, the chord table and a test clip. tools/export_model.py
-# writes the whole model to models/full/data.bin, and tools/prune.py writes smaller ones.
+# The data file holds the model, the chord table and a test clip. tools/make_models/export_model.py
+# writes the whole model to models/full/data.bin, and tools/make_models/prune.py writes smaller ones.
 # To put another one on the board, name it with its full path:
 #   DATA=$PWD/models/distilled_every4/data.bin tools/flash.sh chordformer 20
 # The file gets its own place in the QSPI flash, 768 KB after the start of the
@@ -19,7 +19,7 @@ C_DEFS += -DDATA_ADDRESS=$(DATA_ADDRESS)
 
 # Left to itself, a compiler may merge a multiply and an add into one step that
 # rounds once instead of twice, and each compiler picks different places to do
-# it. Turning that off here and in the laptop build (tools/evaluate.py) makes
+# it. Turning that off here and in the laptop build (tools/score/evaluate.py) makes
 # the board and the laptop compute the same numbers, bit for bit.
 C_DEFS += -ffp-contract=off
 
@@ -49,10 +49,11 @@ include $(SYSTEM_FILES_DIR)/Makefile
 .DEFAULT_GOAL := all
 
 # Sends the data file to the board, unless these same bytes were the last ones sent:
-# build/data.flashed remembers their checksum. tools/flash.sh runs this just before
-# it flashes the program. tools/dfu_send.py does the sending, and says why it is not
+# build/data.flashed remembers their checksum, and is removed before a send so that one cut short is sent again. tools/flash.sh runs this just before
+# it flashes the program. tools/board/dfu_send.py does the sending, and says why it is not
 # dfu-util.
 program-data: | $(BUILD_DIR)
 	@if [ "$$(cksum < $(DATA))" != "$$(cat $(BUILD_DIR)/data.flashed 2>/dev/null)" ]; then \
-		../../tools/dfu_send.py $(DATA) $(DATA_ADDRESS) && cksum < $(DATA) > $(BUILD_DIR)/data.flashed; \
+		rm -f $(BUILD_DIR)/data.flashed; \
+		../../tools/board/dfu_send.py $(DATA) $(DATA_ADDRESS) && cksum < $(DATA) > $(BUILD_DIR)/data.flashed; \
 	fi

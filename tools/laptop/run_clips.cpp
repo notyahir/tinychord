@@ -1,7 +1,7 @@
 // Runs the board's network and decoder over one whole recording on the laptop, in clips as on the board.
 // Writes the chords as a .lab file and prints how long the network and the decoder took, then
 // fingerprints of the numbers at each stage (of the last clip, for the stages inside the network), which
-// tools/board_check.py compares with the board's. tools/evaluate.py and tools/board_check.py compile and
+// tools/board/board_check.py compares with the board's. tools/score/evaluate.py and tools/board/board_check.py compile and
 // run this.
 //
 //   run_clips <data.bin> <features: raw floats, 288 per frame> <frames per clip> <out.lab> [margin frames]
@@ -9,7 +9,7 @@
 //             [log-probabilities out]
 //
 // The features file holds all 288 bins of every frame, as the front end gives them. A model made for a
-// slower frame rate (tools/prune.py --every) says so in its data file: the network then reads every N-th
+// slower frame rate (tools/make_models/prune.py --every) says so in its data file: the network then reads every N-th
 // frame of each clip, and each of its answers stands for N frames.
 //   margin frames   the network also sees that many frames before and after each clip, and only the
 //                   clip's own scores are kept
@@ -31,10 +31,10 @@
 #include <cstring>
 #include <vector>
 
-#include "../firmware/common/chordformer.h"
-#include "../firmware/common/data_file.h"
-#include "../firmware/common/decoder.h"
-#include "../firmware/common/frontend.h"
+#include "../../firmware/common/chordformer.h"
+#include "../../firmware/common/data_file.h"
+#include "../../firmware/common/decoder.h"
+#include "../../firmware/common/frontend.h"
 
 const double kSecondsPerFrame = 512.0 / 22050.0;
 

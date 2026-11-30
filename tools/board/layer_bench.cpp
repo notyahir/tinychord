@@ -2,16 +2,16 @@
 // the board's "tinychord:bench" (see firmware/common/layer_bench.h). Prints one line per layer with the
 // laptop's time for one pass of four frames and the output's fingerprint, which must equal the board's.
 // Then one line per kind of layer with the multiplies one frame takes in all the model's layers of that
-// kind. tools/layer_bench.py compiles and runs this.
+// kind. tools/board/layer_bench.py compiles and runs this.
 //
 //   layer_bench <data.bin>
 #include <chrono>
 #include <cstdio>
 #include <vector>
 
-#include "../firmware/common/chordformer.h"
-#include "../firmware/common/data_file.h"
-#include "../firmware/common/layer_bench.h"
+#include "../../firmware/common/chordformer.h"
+#include "../../firmware/common/data_file.h"
+#include "../../firmware/common/layer_bench.h"
 
 // The multiplies one frame takes in every layer of the kind that the bench's
 // layer i stands for: block 0's first feed-forward module stands for all of them.

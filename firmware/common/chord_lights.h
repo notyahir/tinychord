@@ -5,7 +5,7 @@
 #include "decoder.h"
 
 // What the Daisy Pod's two lights show for a chord, while it names chords live.
-// The board and the laptop share this file: tools/chord_lights.cpp prints the
+// The board and the laptop share this file: tools/laptop/chord_lights.cpp prints the
 // whole table, and the board prints a "lights" line for the chord it shows.
 //
 // Light 1 is the root. The twelve roots go round the colour wheel by fifths, so

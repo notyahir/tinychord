@@ -1,11 +1,11 @@
 """Play real clips into the Daisy through a cable and compare what it hears with what the laptop computes.
 
-  $PY -I tools/cable_check.py guitarset_comp
+  $PY -I tools/board/cable_check.py guitarset_comp
 
 Run from the repo root, with the board plugged in and running firmware/chordformer and a cable from the
 laptop's headphone jack to the Pod's line input. ffmpeg plays each clip; the board records it, prints its
 chords and sends back the 16-bit samples it kept. The board's code built for the laptop
-(tools/audio_features.cpp and tools/run_clips.cpp) gives three more answers per clip:
+(tools/laptop/audio_features.cpp and tools/laptop/run_clips.cpp) gives three more answers per clip:
   file    from the clip's own samples, at the level they are played
   placed  from the same samples put where the recording has them, at the level they arrived and stretched by
           the difference between the two machines' sample clocks: what a perfect cable gives
@@ -36,13 +36,13 @@ import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # leave the thesis repo and the model folder untouched
-sys.path.insert(0, str(Path(__file__).absolute().parent))  # for the tools beside this one: -I leaves this folder off the path
+sys.path.insert(0, str(Path(__file__).absolute().parent.parent))  # tools/, for its other folders: -I leaves it off the path
 
 import numpy as np
 
-from board_check import (FRAMES_PER_SECOND, MAX_CLIP_FRAMES, MAX_FRAMES, MAX_KEYS, SHOWN, asked_for, audio_from_board, crop, exchange, features_on_laptop, fingerprint,
+from board.board_check import (FRAMES_PER_SECOND, MAX_CLIP_FRAMES, MAX_FRAMES, MAX_KEYS, SHOWN, asked_for, audio_from_board, crop, exchange, features_on_laptop, fingerprint,
                          first_difference, from_frames, keys_needed, open_board, per_frame, read_answer, run_on_laptop, save_rows)
-from evaluate import DATASETS, HOP, REPO, SAMPLE_RATE, board_audio, build_frontend, build_runner, data_of, features_of, frame_step, frames_in, read_lab, recordings_of, reference_of, setting_name, write_lab
+from score.evaluate import DATASETS, HOP, REPO, SAMPLE_RATE, board_audio, build_frontend, build_runner, data_of, features_of, frame_step, frames_in, read_lab, recordings_of, reference_of, setting_name, write_lab
 
 LEAD_SECONDS = 0.5   # silence played before the clip, so that the board is already recording when the clip begins
 EXTRA_SECONDS = 1.5  # how much longer than the clip the board records, to cover that silence and the player's start

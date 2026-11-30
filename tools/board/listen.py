@@ -1,6 +1,6 @@
 """Ask the Daisy to record a clip from its own audio input and print the chords it hears.
 
-  $PY -I tools/listen.py --seconds 20
+  $PY -I tools/board/listen.py --seconds 20
 
 Run from the repo root with the board plugged in and running firmware/chordformer. The board records with
 its LED on, then turns the sound into features, runs the network and the decoder, and prints the chords.
@@ -27,10 +27,10 @@ import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # leave the thesis repo and the model folder untouched
-sys.path.insert(0, str(Path(__file__).absolute().parent))  # for the tools beside this one: -I leaves this folder off the path
+sys.path.insert(0, str(Path(__file__).absolute().parent.parent))  # tools/, for its other folders: -I leaves it off the path
 
-from board_check import MAX_CLIP_FRAMES, asked_for, exchange, open_board, read_answer
-from evaluate import frames_in
+from board.board_check import MAX_CLIP_FRAMES, asked_for, exchange, open_board, read_answer
+from score.evaluate import frames_in
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()

@@ -7,10 +7,10 @@
 #include "int8_linear.h"
 
 // ChordFormer's network: four Conformer blocks and an output layer.
-// It reads model.bin in exactly the order tools/export_model.py writes it, and
+// It reads model.bin in exactly the order tools/make_models/export_model.py writes it, and
 // it compiles for the board and for the laptop.
 //
-// A model can be smaller than the one that was released: tools/prune.py removes
+// A model can be smaller than the one that was released: tools/make_models/prune.py removes
 // hidden units from feed-forward modules, channels from convolution modules and
 // heads from attention modules. Each module in the file says how many it has, and
 // the sizes below are the most any module can have.
@@ -31,7 +31,7 @@ const size_t kHeadCount = 6;    // the scores split into six groups, each pickin
 // A big matrix stored as whole numbers, with one scale per row and a float bias:
 // 8-bit weights one a byte, 4-bit weights two a byte (packed), or 3-bit weights 32 to
 // three words (three; see ApplyMatrix).
-// With a rank above 0 it is a low-rank pair ("TCR" files, tools/prune.py
+// With a rank above 0 it is a low-rank pair ("TCR" files, tools/make_models/prune.py
 // --matrix-rank): x first goes through the down matrix (rank x cols) and then
 // through w, which is rows x rank. rows and cols stay the pair's outer sizes.
 struct Linear
@@ -89,7 +89,7 @@ struct Block
     Linear       attn_in, attn_out;
     FeedForward  ffn2;
     Norm         final_norm;
-    size_t       kernel; // taps of each depthwise filter: kKernel, or fewer (tools/distill.py --kernel)
+    size_t       kernel; // taps of each depthwise filter: kKernel, or fewer (tools/make_models/distill.py --kernel)
 };
 
 struct Model
@@ -440,7 +440,7 @@ inline void ApplyMatrix(const Linear &layer, const float *x, float *y)
         uint32_t        s0 = 0, s1 = 0, s2 = 0, s3 = 0;
         if(ThreeBits(layer, layer.cols))
         {
-            // 3-bit weights, 32 columns in three words (tools/export_model.py, three_bits). In each byte,
+            // 3-bit weights, 32 columns in three words (tools/make_models/export_model.py, three_bits). In each byte,
             // bits 7 to 5 and 4 to 2 hold two groups of four columns; the two bits left in each byte of the
             // first two words, with one bit from each byte of the third, hold two more. Each group comes
             // out as four columns in the top 3 bits of four bytes, 32 times its value, which the scale

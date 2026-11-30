@@ -3,7 +3,7 @@
 #include <cstdint>
 
 // Tables for the audio front end in frontend.h, taken from librosa 0.9.2.
-// Written by tools/export_frontend.py. Do not edit: run that tool again.
+// Written by tools/make_models/export_frontend.py. Do not edit: run that tool again.
 
 const size_t kAudioRate    = 22050;  // samples per second the front end expects
 const size_t kHop          = 512;  // samples from one frame to the next

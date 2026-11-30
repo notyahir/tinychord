@@ -30,7 +30,7 @@
 //   "tinychord:live"    listen without stopping and, again and again, name the chords of the last
 //                       so many frames of sound (the window). Only in a program that sets takes_live
 //   "tinychord:stop"    end that
-// tools/board_check.py, tools/listen.py, tools/cable_check.py and tools/chords_live.py are the senders.
+// tools/board/board_check.py, tools/board/listen.py, tools/board/cable_check.py and tools/app/chords_live.py are the senders.
 
 const char     kClipCommand[]  = "tinychord:clip";
 const char     kAudioCommand[] = "tinychord:audio";

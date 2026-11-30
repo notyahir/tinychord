@@ -5,5 +5,5 @@ librosa==0.9.2
 soundfile==0.14.0
 # Only to score against reference chords (the thesis repository's scorer uses it):
 mir_eval==0.8.2
-# Only to make models (tools/export_model.py, prune.py, distill.py, reexport.py):
+# To make models (tools/make_models/) and to score a dataset (tools/score/evaluate.py). The app does not need it:
 torch==2.10.0

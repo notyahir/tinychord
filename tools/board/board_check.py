@@ -1,10 +1,10 @@
 """Run real clips on the Daisy and on the laptop, and compare chords, time and accuracy.
 
-  $PY -I tools/board_check.py jsir
+  $PY -I tools/board/board_check.py jsir
 
 Run from the repo root with the board plugged in and running firmware/chordformer. The datasets are those of
-tools/evaluate.py. One clip from the middle of each of a few recordings runs through the same C++ network
-and decoder twice: built for the laptop (tools/run_clips.cpp), and on the board, which gets the features over
+tools/score/evaluate.py. One clip from the middle of each of a few recordings runs through the same C++ network
+and decoder twice: built for the laptop (tools/laptop/run_clips.cpp), and on the board, which gets the features over
 USB. Both answers are scored with the thesis repo's scorer, which is only read. Rows go to
 eval/results/<dataset>/board_check_<setting>.csv, and the chords to eval/board_check/<dataset>/<setting>/.
 
@@ -16,7 +16,7 @@ Options:
                         board holds another model, the numbers differ from block 1 on.
   --features board      send the clip's audio (16-bit, 22,050 Hz): each machine computes the features with
                         the board's front end. board_read computes only the frames the model reads, as in
-                        tools/evaluate.py; board_kept computes every frame and keeps only those.
+                        tools/score/evaluate.py; board_kept computes every frame and keeps only those.
   --attention 16        attention's products on 16-bit whole numbers, on both machines (default float)
   --shifts N            default 1: runs per clip, on the input slid by 0, -1, +1, ... semitones, averaged
   --tuning              the input follows each clip's tuning, on both machines
@@ -24,7 +24,7 @@ Options:
                         so that --tuning has something to find. Needs the board's features; not with --whole.
   --memory              add to each row how far each of the board's buffers and its stack reached on that clip
   --tag NAME            add _NAME to the file names, which keeps an earlier run of the same setting
-  --whole               every clip of every recording, in files named board_whole, scored as tools/evaluate.py
+  --whole               every clip of every recording, in files named board_whole, scored as tools/score/evaluate.py
                         does. JSIR takes the board about nine hours; run again after a stop, it goes on.
 """
 import argparse
@@ -40,11 +40,11 @@ import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # leave the thesis repo and the model folder untouched
-sys.path.insert(0, str(Path(__file__).absolute().parent))  # for evaluate.py: -I leaves this folder off the path
+sys.path.insert(0, str(Path(__file__).absolute().parent.parent))  # tools/, for its other folders: -I leaves it off the path
 
 import numpy as np
 
-from evaluate import ALL_BINS, DATASETS, FIRST_BIN, HOP, REPO, SAMPLE_RATE, board_audio, build_frontend, build_runner, data_of, features_of, frame_step, frames_in, read_lab, recordings_of, reference_of, setting_name, write_lab
+from score.evaluate import ALL_BINS, DATASETS, FIRST_BIN, HOP, REPO, SAMPLE_RATE, board_audio, build_frontend, build_runner, data_of, features_of, frame_step, frames_in, read_lab, recordings_of, reference_of, setting_name, write_lab
 
 FRAMES_PER_SECOND = SAMPLE_RATE / HOP
 MAX_FRAMES, MAX_KEYS = 3456, 1024  # kMaxFrames and kMaxKeys in firmware/chordformer/chordformer.cpp: frames the model reads at once, and attention keys
@@ -425,7 +425,7 @@ if __name__ == "__main__":
     for machine in ("laptop", "board"):
         print(f"  {machine:8s}" + "".join(f"{100 * np.nanmean([row[f'{machine}_{rule}'] for row in rows]):16.2f}" for rule in SHOWN))
 
-    # Step 8: with --whole, score every finished recording as a whole, the way tools/evaluate.py does
+    # Step 8: with --whole, score every finished recording as a whole, the way tools/score/evaluate.py does
     if args.whole:
         from scorer import RULES
         names = [name for name, _ in chosen if (out_dir / f"{name}.board.lab").exists()]

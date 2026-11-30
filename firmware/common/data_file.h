@@ -4,13 +4,13 @@
 #include <cstring>
 
 // data.bin holds everything the program needs that is not code: the model, the
-// decoder's chord table and a test clip. tools/export_model.py writes it.
+// decoder's chord table and a test clip. tools/make_models/export_model.py writes it.
 //
 // On the board it is flashed once to its own place in the QSPI flash, apart
 // from the program, so that changing the code does not mean re-sending 7 MB.
 //
 // A file that starts with "TCD2" also says how many frames apart the frames are
-// that its model reads: a model made by tools/prune.py --every 4 reads every
+// that its model reads: a model made by tools/make_models/prune.py --every 4 reads every
 // fourth frame of the features. A "TCD1" file's model reads every frame.
 
 struct DataFile
@@ -40,7 +40,7 @@ inline bool OpenData(const uint8_t *file, DataFile *data)
 // The Adler-32 checksum of a block of bytes, as zlib computes it (zlib.adler32 in
 // Python). The board gives it for the model it holds, so that the laptop can tell
 // two models with the same number of bytes apart (models/full and
-// models/distilled_every4 have the same): tools/chords_of.py, board_with.
+// models/distilled_every4 have the same): tools/app/chords_of.py, board_with.
 inline uint32_t Adler32(const uint8_t *bytes, size_t n)
 {
     uint32_t a = 1, b = 0;

@@ -4,7 +4,7 @@ models/<name>/data.bin the way firmware/common/chordformer.h (LoadModel) does, s
 whole model part is accounted for. Also counts the depthwise taps that are exactly zero, which a model
 reading every k-th frame can leave behind.
 
-    python -I -B tools/model_bytes.py MODEL [MODEL ...]
+    python -I -B tools/make_models/model_bytes.py MODEL [MODEL ...]
 """
 import argparse
 import struct
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-REPO = Path(__file__).absolute().parent.parent
+REPO = Path(__file__).absolute().parent.parent.parent
 WIDTH, HIDDEN, HEAD_WIDTH, KERNEL, SCORES, BLOCKS = 256, 1024, 16, 31, 100, 4
 
 
@@ -113,7 +113,7 @@ def model_bytes(name):
     model = Model(part[:4].decode(), size, Counter(), [])
     reader = Reader(part, model)
     model.bytes["sizes and ranks"] += 28  # the file's name and its six sizes
-    kernel = struct.unpack("<6I", part[4:28])[4]  # the depthwise kernel's taps: 31, or fewer (tools/distill.py --kernel)
+    kernel = struct.unpack("<6I", part[4:28])[4]  # the depthwise kernel's taps: 31, or fewer (tools/make_models/distill.py --kernel)
     for _ in range(BLOCKS):
         reader.feed_forward()
         reader.norm()

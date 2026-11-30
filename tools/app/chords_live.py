@@ -41,14 +41,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # leave the thesis repo and the model folder untouched
-sys.path.insert(0, str(Path(__file__).absolute().parent))  # for the tools beside this one: -I leaves this folder off the path
+sys.path.insert(0, str(Path(__file__).absolute().parent.parent))  # tools/, for its other folders: -I leaves it off the path
 
 import numpy as np
 
-from board_check import (FRAMES_PER_SECOND, asked_for, audio_from_board, features_on_laptop, fingerprint, first_difference, from_frames, per_frame, read_answer,
+from board.board_check import (FRAMES_PER_SECOND, asked_for, audio_from_board, features_on_laptop, fingerprint, first_difference, from_frames, per_frame, read_answer,
                          run_on_board_patiently, run_on_laptop)
-from chords_of import ATTENTION, POOL, board_with, network_bytes
-from evaluate import ALL_BINS, HOP, REPO, SAMPLE_RATE, build_frontend, build_runner, data_of, frame_step, frames_in, read_lab
+from app.chords_of import ATTENTION, POOL, board_with, network_bytes
+from score.evaluate import ALL_BINS, HOP, REPO, SAMPLE_RATE, build_frontend, build_runner, data_of, frame_step, frames_in, read_lab
 
 heard = np.zeros(0, dtype=np.int16)  # the sound so far, cut to the last minutes; the listening thread adds to it
 arrived = 0  # samples heard since the start

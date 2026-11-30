@@ -5,7 +5,7 @@
 #include "chordformer.h"
 
 // What the layer timing runs, shared by the board (firmware/chordformer,
-// "tinychord:bench") and the laptop (tools/layer_bench.cpp), so that both multiply
+// "tinychord:bench") and the laptop (tools/board/layer_bench.cpp), so that both multiply
 // the same weights by the same input and their outputs' fingerprints can be compared.
 
 const size_t kBenchBytes  = 64 * 1024; // a layer is cut to the rows whose weights fit in this

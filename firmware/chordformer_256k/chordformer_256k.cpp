@@ -10,7 +10,7 @@
 using namespace daisy;
 
 // The 256 KB build: the memory of a clip planned the way MCUNet's TinyEngine and MCUNetV2 plan it, every
-// number the same as firmware/chordformer computes (firmware/common/tiny_ram.h; tools/tiny_check.cpp
+// number the same as firmware/chordformer computes (firmware/common/tiny_ram.h; tools/laptop/tiny_check.cpp
 // checks it on the laptop).
 // - The front end writes the frames the network reads straight into the network's stream, as
 //   LoadFeatures would leave them (frontend.h, FRONTEND_STREAM): no array of features is kept.

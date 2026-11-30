@@ -1,10 +1,10 @@
 """Teach one ChordFormer model that reads every N-th frame to answer as the five released models do together.
 
-  $PY -I tools/distill.py        from the repo root
+  $PY -I tools/make_models/distill.py        from the repo root
 
 No chord labels are used. The five models as released (the teacher) run on recordings at their own frame
 rate, 80 s at a time, and their probabilities are averaged. The student, one model with its depthwise kernels
-folded for every N-th frame (tools/prune.py), is trained to give those probabilities from every N-th frame
+folded for every N-th frame (tools/make_models/prune.py), is trained to give those probabilities from every N-th frame
 alone. Every clip is also shown transposed, with the teacher's answer turned to match.
 
 It learns from the 20 ireal_fit tunes (the iReal Pro audio and three MIDI renders of each, from the thesis
@@ -17,14 +17,14 @@ read: nothing is taught from it or chosen on it.
   --rate R     the size of each training step (default 3e-5)
   --device D   mps (the Mac's graphics chip) or cpu; the default is mps if it is there
   --feed-forward P, --convolution P, --heads P
-               the student starts smaller, with these shares of its parts removed as tools/prune.py does
+               the student starts smaller, with these shares of its parts removed as tools/make_models/prune.py does
   --bits B     below 8: the student learns with its big matrices rounded to B bits, as the export stores them
-  --packed     with --bits 4 or 3: store the weights packed (see tools/export_model.py)
+  --packed     with --bits 4 or 3: store the weights packed (see tools/make_models/export_model.py)
   --name NAME  write the student to models/NAME instead of the name below
   The other options are explained by --help.
 
 Writes models/distilled_every<N>, or models/distilled_<name>_every<N> for a smaller student, where <name> is
-tools/prune.py's name for it, with the other settings added. The teacher's answers are kept in
+tools/make_models/prune.py's name for it, with the other settings added. The teacher's answers are kept in
 eval/cache/distill_every<N>/ and reused, and the student's own float weights in eval/cache/students/.
 """
 import argparse
@@ -33,14 +33,14 @@ import sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # leave the thesis repo and the model folder untouched
-sys.path.insert(0, str(Path(__file__).absolute().parent))  # for the tools beside this one: -I leaves this folder off the path
+sys.path.insert(0, str(Path(__file__).absolute().parent.parent))  # tools/, for its other folders: -I leaves it off the path
 
 import numpy as np
 import torch
 
-from evaluate import FIRST_BIN, HOP, NUM_BINS, RELEASED, REPO, SAMPLE_RATE, THESIS, clip_audio, cqt_in_db, frames_in, recordings_of
-from export_model import FITTED, export, load_model
-from prune import model_name, shrunk_model, with_folded_kernels
+from score.evaluate import FIRST_BIN, HOP, NUM_BINS, RELEASED, REPO, SAMPLE_RATE, THESIS, clip_audio, cqt_in_db, frames_in, recordings_of
+from make_models.export_model import FITTED, export, load_model
+from make_models.prune import model_name, shrunk_model, with_folded_kernels
 
 HEADS = [73, 13, 4, 4, 3, 3]  # classes in each of the network's six heads: root and triad, bass, seventh, ninth, eleventh, thirteenth
 CLIP_SECONDS = 80             # the teacher sees this much at a time, as the board does
@@ -167,9 +167,9 @@ def distance(student, clips, shift, device, feature_teacher=None, weight=0.0):
     return loss, float((scores[..., :HEADS[0]].argmax(dim=-1) == said[..., :HEADS[0]].argmax(dim=-1)).float().mean())
 
 
-# The parameter names of the matrices the export stores as whole numbers (linear in tools/export_model.py).
+# The parameter names of the matrices the export stores as whole numbers (linear in tools/make_models/export_model.py).
 def rounded_names(model):
-    # A matrix layer's weight, or the two weights of a low-rank one (tools/prune.py makes it a
+    # A matrix layer's weight, or the two weights of a low-rank one (tools/make_models/prune.py makes it a
     # Sequential of two)
     def matrix(prefix):
         return [f"{prefix}.{k}.weight" for k in (0, 1)] if isinstance(model.get_submodule(prefix), torch.nn.Sequential) else [f"{prefix}.weight"]
@@ -289,7 +289,7 @@ def fold_norms(model):
     # The matrix reading the norm: its columns are the norm's channels. For a low-rank pair, its
     # first matrix; the norm's bias then goes into the down matrix's bias, or (attention's down
     # matrix has none) into the up matrix's. Attention is torch's own as released, or
-    # tools/prune.py's written-out kind; both keep in_proj_weight and in_proj_bias.
+    # tools/make_models/prune.py's written-out kind; both keep in_proj_weight and in_proj_bias.
     def fold(norm, reader):
         gamma, beta = norm.weight.detach().clone(), norm.bias.detach().clone()
         if hasattr(reader, "in_proj_weight"):
@@ -351,9 +351,9 @@ if __name__ == "__main__":
     parser.add_argument("--feed-forward", type=float, default=0.0)
     parser.add_argument("--convolution", type=float, default=0.0)
     parser.add_argument("--heads", type=float, default=0.0)
-    parser.add_argument("--no-attention", type=int, nargs="+", default=[], help="blocks (0 to 3) whose attention is taken out, as tools/prune.py does")
-    parser.add_argument("--rank", type=int, default=0, help="feed-forward readouts at this low rank, as tools/prune.py makes them")
-    parser.add_argument("--matrix-rank", type=int, default=0, help="every other big matrix at this low rank, as tools/prune.py makes them")
+    parser.add_argument("--no-attention", type=int, nargs="+", default=[], help="blocks (0 to 3) whose attention is taken out, as tools/make_models/prune.py does")
+    parser.add_argument("--rank", type=int, default=0, help="feed-forward readouts at this low rank, as tools/make_models/prune.py makes them")
+    parser.add_argument("--matrix-rank", type=int, default=0, help="every other big matrix at this low rank, as tools/make_models/prune.py makes them")
     parser.add_argument("--bits", type=int, default=8)
     parser.add_argument("--packed", action="store_true")
     parser.add_argument("--fitted", action="store_true", help="with --bits: each row's scale fitted to the row instead of set by its largest weight")

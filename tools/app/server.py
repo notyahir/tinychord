@@ -5,7 +5,7 @@
   ./chords --mic            the app, with the laptop's sound input already running
   ./chords song.wav         the app, with that recording's chords worked out
 
-This file serves the two pages in tools/app/ and answers their requests under /api/: index.html, a text
+This file serves the two pages in tools/app/page/ and answers their requests under /api/: index.html, a text
 screen with four screens (Live, Recording, System, Tools), and classic.html. tools/app/README.md describes
 them and their files. It listens on this computer only (127.0.0.1). Nothing is played unless you press play.
 
@@ -17,7 +17,7 @@ may still change what is newer. Stopping the Daisy fetches its last window's sou
 as a check. A laptop session can be kept as a recording.
 
 Recording. An audio file is cut into clips and run through the board's code on the laptop and, if the Daisy
-is plugged in and holds the model, on the Daisy too, clip by clip, as tools/chords_of.py does. Each result is
+is plugged in and holds the model, on the Daisy too, clip by clip, as tools/app/chords_of.py does. Each result is
 kept in eval/own/<id>/ (result.json, chords.lab, and the audio if it was dropped onto the page).
 
 Models. The app works with one model at a time, --model at the start. The page can choose another folder of
@@ -44,17 +44,17 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # leave the thesis repo and the model folder untouched
-sys.path.insert(0, str(Path(__file__).absolute().parent))  # for the tools beside this one: -I leaves this folder off the path
+sys.path.insert(0, str(Path(__file__).absolute().parent.parent))  # tools/, for its other folders: -I leaves it off the path
 
 import numpy as np
 
-from board_check import (FRAMES_PER_SECOND, MAX_KEYS, SHOWN, asked_for, audio_from_board, check_room, features_on_laptop, fingerprint, first_difference, from_frames,
+from board.board_check import (FRAMES_PER_SECOND, MAX_KEYS, SHOWN, asked_for, audio_from_board, check_room, features_on_laptop, fingerprint, first_difference, from_frames,
                          keys_needed, per_frame, read_answer, run_on_board_patiently, run_on_laptop)
-from chords_live import chords_in, inputs
-from chords_of import ATTENTION, POOL, board_with, network_bytes
-from evaluate import ALL_BINS, HOP, REPO, SAMPLE_RATE, board_audio, build_frontend, build_runner, data_of, frame_step, frames_in, read_lab, write_lab
+from app.chords_live import chords_in, inputs
+from app.chords_of import ATTENTION, POOL, board_with, network_bytes
+from score.evaluate import ALL_BINS, HOP, REPO, SAMPLE_RATE, board_audio, build_frontend, build_runner, data_of, frame_step, frames_in, read_lab, write_lab
 
-HERE = Path(__file__).absolute().parent / "app"
+HERE = Path(__file__).absolute().parent / "page"
 OWN = REPO / "eval/own"
 KINDS = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".wav": "audio/wav", ".flac": "audio/flac", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".aiff": "audio/aiff", ".aif": "audio/aiff"}
@@ -445,7 +445,7 @@ def flash(data):
         lines = [part.strip() for part in re.split(r"[\r\n]+", text[-2000:]) if part.strip()]
         if not lines: continue
         percent = re.search(r"(\d+)%", lines[-1])
-        deploy["sent"] = deploy["sent"] or lines[-1].startswith("Wrote sector")  # tools/dfu_send.py, a line for each sector it has written
+        deploy["sent"] = deploy["sent"] or lines[-1].startswith("Wrote sector")  # tools/board/dfu_send.py, a line for each sector it has written
         deploy["progress"] = int(percent.group(1)) / 100 if percent else None
         deploy["stage"] = "Flashed. The Daisy is starting and checking itself" if "Flashed chordformer." in text else re.sub(r"\s+", " ", re.sub(r"\[[= ]*\]", " ", lines[-1]))[:160]
     code = script.wait()

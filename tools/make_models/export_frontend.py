@@ -1,6 +1,6 @@
 """Write the tables the board's audio front end reads, as firmware/common/frontend_tables.h.
 
-  $PY -I tools/export_frontend.py        from the repo root (librosa 0.9.2 is what the thesis repo uses)
+  $PY -I tools/make_models/export_frontend.py        from the repo root (librosa 0.9.2 is what the thesis repo uses)
 
 The front end (firmware/common/frontend.h) turns audio into ChordFormer's input features the way librosa's
 hybrid_cqt does it for the thesis repo: 288 bins, 36 to the octave, from F#0, one frame every 512 samples of
@@ -24,13 +24,13 @@ import sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # leave the thesis repo and the model folder untouched
-sys.path.insert(0, str(Path(__file__).absolute().parent))  # for evaluate.py: -I leaves this folder off the path
+sys.path.insert(0, str(Path(__file__).absolute().parent.parent))  # tools/, for its other folders: -I leaves it off the path
 
 import librosa
 import librosa.core.constantq as constantq
 import numpy as np
 
-from evaluate import FIRST_BIN, HOP, REPO, SAMPLE_RATE
+from score.evaluate import FIRST_BIN, HOP, REPO, SAMPLE_RATE
 
 BINS, BINS_PER_OCTAVE, LOWEST_NOTE = 288, 36, "F#0"  # what ChordFormer's CQTV2 asks hybrid_cqt for
 CODEC_RATE, CODEC_TAPS = 48000, 24  # the codec's sample rate, and how many input samples each resampled sample is made from
@@ -139,7 +139,7 @@ if __name__ == "__main__":
 #include <cstdint>
 
 // Tables for the audio front end in frontend.h, taken from librosa {librosa.__version__}.
-// Written by tools/export_frontend.py. Do not edit: run that tool again.
+// Written by tools/make_models/export_frontend.py. Do not edit: run that tool again.
 
 const size_t kAudioRate    = {SAMPLE_RATE};  // samples per second the front end expects
 const size_t kHop          = {HOP};  // samples from one frame to the next

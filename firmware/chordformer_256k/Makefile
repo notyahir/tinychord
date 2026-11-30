@@ -1,6 +1,6 @@
 # The 256 KB build: chordformer_256k.cpp, clips of SMALL_RAM_SECONDS seconds as audio, the front
 # end writing into the network's stream, one arena for every stage's scratch sized for the model
-# it is made for (TINY_ARENA_FLOATS: tools/tiny_check.cpp prints what a model needs), the model
+# it is made for (TINY_ARENA_FLOATS: tools/laptop/tiny_check.cpp prints what a model needs), the model
 # read in place from the QSPI flash. Flash it as tools/flash.sh chordformer_256k.
 TARGET = chordformer_256k
 
@@ -38,5 +38,6 @@ include $(SYSTEM_FILES_DIR)/Makefile
 FLASHED = ../chordformer/build/data.flashed
 program-data: | $(BUILD_DIR)
 	@if [ "$$(cksum < $(DATA))" != "$$(cat $(FLASHED) 2>/dev/null)" ]; then \
-		../../tools/dfu_send.py $(DATA) $(DATA_ADDRESS) && mkdir -p $(dir $(FLASHED)) && cksum < $(DATA) > $(FLASHED); \
+		rm -f $(FLASHED); \
+		../../tools/board/dfu_send.py $(DATA) $(DATA_ADDRESS) && mkdir -p $(dir $(FLASHED)) && cksum < $(DATA) > $(FLASHED); \
 	fi

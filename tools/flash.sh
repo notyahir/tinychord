@@ -86,14 +86,14 @@ if grep -q "^program-data:" "$dir/Makefile"; then
     make -s -C "$dir" program-data || fail "sending the data file failed"
 fi
 
-# Step 5: flash. Through the Daisy bootloader the program goes with tools/dfu_send.py,
+# Step 5: flash. Through the Daisy bootloader the program goes with tools/board/dfu_send.py,
 # as the data file did: dfu-util gives an erase 5 s and this board has taken up to 6.6 s.
 # dfu-util then only tells the bootloader to start the program, which takes no erase.
 # The built-in loader is fast enough for dfu-util. It ends a good flash with
 # "Error 74" and a failed one too, so there success is judged by the download line,
 # not the exit code.
 if [ "$address" = "0x90040000" ]; then
-    "$(dirname "$0")/dfu_send.py" "$dir/build/$program.bin" "$address" || fail "flash failed"
+    "$(dirname "$0")/board/dfu_send.py" "$dir/build/$program.bin" "$address" || fail "flash failed"
     dfu-util -a 0 -s "$address:leave" -d ,0483:df11 > /dev/null 2>&1
 else
     log="$(mktemp)"

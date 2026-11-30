@@ -1,4 +1,4 @@
-// The page's one way to the app. tools/app.py answers under /api/; this file asks it and hands the screens a
+// The page's one way to the app. tools/app/server.py answers under /api/; this file asks it and hands the screens a
 // snapshot, now and whenever something changed. No other file of the page talks to the app.
 //
 //   subscribe(fn)   fn(snapshot) now and on every change
@@ -18,10 +18,10 @@
 
 const SHOWN = 45;  // seconds of the session the timeline shows
 const EVERY = 150;  // ms between two looks at the live session, as the earlier page asks
-const LAPTOP_PACE = 0.4;  // s: the laptop answers no more often than this (LaptopLive.listen in tools/app.py)
+const LAPTOP_PACE = 0.4;  // s: the laptop answers no more often than this (LaptopLive.listen in tools/app/server.py)
 const POD = { name: "Daisy Pod", chip: "STM32H750, Cortex-M7", clockMHz: 480, ramMB: 64 };  // the Daisy Seed's data sheet
 const WINDOWS = [5, 10, 20];  // seconds of sound per answer, the earlier page's three choices
-const FIRST_WINDOW = { daisy: 5, laptop: 20 };  // what the app itself starts with (start_live in tools/app.py)
+const FIRST_WINDOW = { daisy: 5, laptop: 20 };  // what the app itself starts with (start_live in tools/app/server.py)
 // The app's two notes about silence, in words that fit the bottom line of the screen.
 const SILENCE = {
   daisy: "The Daisy hears silence. Is something plugged into its line input, and playing?",

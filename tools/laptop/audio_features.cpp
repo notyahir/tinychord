@@ -1,11 +1,11 @@
 // Runs the board's audio front end over one whole recording on the laptop. The recording is cut into
 // clips, and each clip's features are computed from that clip alone, as on the board. Writes the features
-// and prints how long it took. tools/evaluate.py and tools/board_check.py compile and run this.
+// and prints how long it took. tools/score/evaluate.py and tools/board/board_check.py compile and run this.
 //
 //   audio_features <audio: raw 16-bit samples at 22050 Hz, 512 per frame> <frames per clip>
 //                  <features out: raw floats, 288 per frame> [codec] [N] [compact] [exact]
 //
-// The features file holds all 288 bins of every frame. The model reads 252 of them (tools/run_clips.cpp
+// The features file holds all 288 bins of every frame. The model reads 252 of them (tools/laptop/run_clips.cpp
 // picks which).
 //   codec     the audio is at the codec's 48,000 samples a second and goes through the board's resampler
 //             first
@@ -21,7 +21,7 @@
 #include <cstring>
 #include <vector>
 
-#include "../firmware/common/frontend.h"
+#include "../../firmware/common/frontend.h"
 
 // Milliseconds on a clock that only moves forward, for timing.
 double NowMs()

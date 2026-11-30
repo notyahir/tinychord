@@ -513,7 +513,7 @@ void RunLive(const ChordTable &table, size_t step, size_t window, size_t pool, b
 // The clip holds only the frames the model reads: every step-th frame of an excerpt.
 void CheckAgainstPyTorch(const uint8_t *clip_bytes, const ChordTable &table, size_t step)
 {
-    // Step 1: find the parts of the test clip, in the order tools/export_model.py writes them
+    // Step 1: find the parts of the test clip, in the order tools/make_models/export_model.py writes them
     const uint32_t *clip           = (const uint32_t *)clip_bytes;
     size_t          frames         = clip[0];
     const uint32_t *head_sizes     = clip + 1;
@@ -545,8 +545,8 @@ void CheckAgainstPyTorch(const uint8_t *clip_bytes, const ChordTable &table, siz
 // the laptop sends, as features or as audio, or records one from the audio input
 // when the laptop asks, and prints its chords. Asked for live chords, it listens
 // without a stop and names the chords of window after window (RunLive).
-// tools/board_check.py sends clips, tools/listen.py asks for recordings, and
-// tools/cable_check.py also asks for the recorded audio back.
+// tools/board/board_check.py sends clips, tools/board/listen.py asks for recordings, and
+// tools/board/cable_check.py also asks for the recorded audio back.
 int main(void)
 {
     // true selects the 480 MHz clock. Plain Init() runs at 400 MHz.

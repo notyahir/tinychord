@@ -12,11 +12,11 @@
 #include <cstring>
 #include <vector>
 
-#include "../firmware/common/chordformer.h"
-#include "../firmware/common/data_file.h"
-#include "../firmware/common/decoder.h"
-#include "../firmware/common/frontend_tables.h"
-#include "../firmware/common/tiny_ram.h"
+#include "../../firmware/common/chordformer.h"
+#include "../../firmware/common/data_file.h"
+#include "../../firmware/common/decoder.h"
+#include "../../firmware/common/frontend_tables.h"
+#include "../../firmware/common/tiny_ram.h"
 
 // Reads a whole file into memory that starts on a 4-byte boundary.
 std::vector<uint32_t> ReadFile(const char *path)

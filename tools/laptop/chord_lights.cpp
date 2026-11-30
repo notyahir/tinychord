@@ -2,15 +2,15 @@
 // code (firmware/common/chord_lights.h). Each line is the "lights" line the board prints for that chord,
 // so the two can be compared word for word. With no chord named, every chord of the table is printed.
 //
-//   c++ -std=c++14 -O2 -o /tmp/chord_lights tools/chord_lights.cpp
+//   c++ -std=c++14 -O2 -o /tmp/chord_lights tools/laptop/chord_lights.cpp
 //   /tmp/chord_lights models/distilled_every4/data.bin [CHORD ...]
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
 
-#include "../firmware/common/chord_lights.h"
-#include "../firmware/common/data_file.h"
+#include "../../firmware/common/chord_lights.h"
+#include "../../firmware/common/data_file.h"
 
 // Reads a whole file into memory that starts on a 4-byte boundary.
 std::vector<uint32_t> ReadFile(const char *path)

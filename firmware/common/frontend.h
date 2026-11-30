@@ -28,7 +28,7 @@
 // loudest value is the clip's own, and the sound before and after the clip
 // counts as silence. A third is left out: the tuning estimate librosa makes inside
 // its transform, which lines the recording's pitch up with the nearest bin, a third
-// of a semitone. tools/evaluate.py measures what these cost.
+// of a semitone. tools/score/evaluate.py measures what these cost.
 //
 // One thing is added. A clip whose loudest value is below kQuietMark is measured
 // against that mark, not against itself. Without it a silent input's noise fills

@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """Write a file into the Daisy's QSPI flash through the Daisy bootloader.
 
-    tools/dfu_send.py models/distilled_every4/data.bin 0x90100000
+    tools/board/dfu_send.py models/distilled_every4/data.bin 0x90100000
 
 It sends dfu-util's own requests (ST's DfuSe: set the address, erase a 64 KB sector, write blocks of
 4096 bytes) through the same libusb, but waits as long as an erase takes. dfu-util allows an erase 5 s
@@ -43,7 +43,7 @@ file, address = Path(sys.argv[1]), int(sys.argv[2], 16)
 if address % SECTOR or address < 0x90040000: sys.exit(f"{address:#x} is not the start of a 64 KB sector of the flash the Daisy bootloader writes")
 data = file.read_bytes()
 try: usb = ctypes.CDLL(LIBUSB)
-except OSError as wrong: sys.exit(f"cannot load {LIBUSB}: {wrong}. `otool -L $(which dfu-util)` shows the libusb to name in tools/dfu_send.py.")
+except OSError as wrong: sys.exit(f"cannot load {LIBUSB}: {wrong}. `otool -L $(which dfu-util)` shows the libusb to name in tools/board/dfu_send.py.")
 usb.libusb_open_device_with_vid_pid.restype = ctypes.c_void_p
 usb.libusb_open_device_with_vid_pid.argtypes = [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16]
 usb.libusb_claim_interface.argtypes = [ctypes.c_void_p, ctypes.c_int]

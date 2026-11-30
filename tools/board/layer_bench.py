@@ -1,13 +1,13 @@
 """Where the multiply's time goes on the board.
 
-  $PY -I tools/layer_bench.py --model distilled_every4
+  $PY -I tools/board/layer_bench.py --model distilled_every4
 
 The board must be running firmware/chordformer with the model named by --model (default distilled_every4).
 
 One layer of each kind, cut to the rows whose weights fit in 64 KB, multiplies the same four frames with the
 same weights in four places on the board: read in place from the QSPI flash, in the SDRAM where the network
 keeps them, in the AXI SRAM, and in the DTCM, which never waits (firmware/common/layer_bench.h). The laptop
-runs the same cut on the same input (tools/layer_bench.cpp). Every output must have the same fingerprint on
+runs the same cut on the same input (tools/board/layer_bench.cpp). Every output must have the same fingerprint on
 both machines and in every place.
 
 It prints microseconds per pass of four frames on each machine, the board's cycles per multiply in each
@@ -21,10 +21,10 @@ import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # leave the thesis repo and the model folder untouched
-sys.path.insert(0, str(Path(__file__).absolute().parent))  # for the tools beside this one: -I leaves this folder off the path
+sys.path.insert(0, str(Path(__file__).absolute().parent.parent))  # tools/, for its other folders: -I leaves it off the path
 
-from board_check import exchange, open_board
-from evaluate import REPO
+from board.board_check import exchange, open_board
+from score.evaluate import REPO
 
 PLACES = ["qspi", "sdram", "sram", "dtcm"]  # the order the board prints them in
 
@@ -54,7 +54,7 @@ if __name__ == "__main__":
     # Step 1: the laptop
     with tempfile.TemporaryDirectory() as folder:
         program = str(Path(folder) / "layer_bench")
-        subprocess.run(["c++", "-std=c++14", "-O2", "-ffp-contract=off", "-o", program, str(REPO / "tools/layer_bench.cpp")], check=True)
+        subprocess.run(["c++", "-std=c++14", "-O2", "-ffp-contract=off", "-o", program, str(REPO / "tools/board/layer_bench.cpp")], check=True)
         laptop = bench_lines(subprocess.run([program, str(data)], check=True, capture_output=True, text=True).stdout.splitlines())
 
     # Step 2: the board
