@@ -1,0 +1,153 @@
+/* How the page classic.html looks. One look for both views: a white page, a serif for names and titles, a
+   sans for everything read at small size, hairline rules in place of boxes, square corners, and two colours
+   that carry meaning: blue for what is sounding now, rust for a mark that needs the eye (the playhead, a
+   clipped input, a disagreement). */
+:root {
+  --ink: #15181C; --soft: #3F4651; --muted: #5F6672; --line: #D9DDE3; --rule: #AEB4BD; --tint: #F4F5F7; --paper: #FFFFFF;
+  --blue: #1F5FA8; --blue-tint: #DCE7F4; --rust: #B5471B; --green: #15805F;
+  --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --sans: "Source Sans 3", -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font: 16px/1.45 var(--sans); color: var(--ink); background: var(--paper); font-variant-numeric: tabular-nums; }
+p, h1, h2, ul, figure { margin: 0; }
+button, select, input { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+/* The bar across the top */
+.bar { display: flex; align-items: center; gap: 28px; padding: 14px 40px; border-bottom: 2px solid var(--ink); }
+.brand { font: 600 24px/1 var(--serif); letter-spacing: 0; }
+.tabs { display: flex; gap: 4px; }
+.tabs button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 6px 14px 5px; font-size: 17px; color: var(--muted); cursor: pointer; }
+.tabs button.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+.device { margin-left: auto; display: flex; align-items: center; gap: 9px; font-size: 14px; color: var(--soft); }
+.lamp { width: 9px; height: 9px; background: var(--rule); }
+.device.there .lamp { background: var(--green); }
+.device.busy .lamp { background: var(--blue); }
+.look { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--soft); }
+.look select { font-size: 14px; padding: 3px 6px; }
+
+main { padding: 28px 40px 60px; max-width: 1480px; margin: 0 auto; }
+h1 { font: 600 28px/1.2 var(--serif); }
+h2 { font: 600 15px/1.3 var(--sans); margin: 26px 0 8px; padding-bottom: 5px; border-bottom: 1px solid var(--ink); }
+.label { font-size: 13px; color: var(--muted); margin-bottom: 5px; }
+.hint, .sub, figcaption { font-size: 14px; color: var(--muted); }
+.message { font-size: 15px; color: var(--rust); min-height: 22px; margin-top: 10px; }
+
+/* Controls */
+.controls { display: flex; align-items: flex-end; gap: 26px; flex-wrap: wrap; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.field.inline { display: flex; align-items: center; gap: 8px; } .field.inline .label { margin: 0; }
+.seg { display: inline-flex; border: 1px solid var(--ink); }
+.seg button { background: var(--paper); border: 0; border-right: 1px solid var(--ink); padding: 6px 13px; cursor: pointer; font-size: 15px; }
+.seg button:last-child { border-right: 0; }
+.seg button.on { background: var(--ink); color: var(--paper); }
+.seg button:disabled { color: var(--rule); cursor: default; }
+select { border: 1px solid var(--ink); background: var(--paper); padding: 6px 8px; font-size: 15px; border-radius: 0; max-width: 260px; }
+button.primary, a.button, .after button { border: 1px solid var(--ink); background: var(--paper); padding: 6px 18px; font-size: 15px; cursor: pointer; text-decoration: none; color: var(--ink); display: inline-block; }
+button.primary { background: var(--ink); color: var(--paper); font-weight: 600; min-width: 92px; }
+button.primary.stop { background: var(--paper); color: var(--rust); border-color: var(--rust); }
+button.primary:disabled { background: var(--rule); border-color: var(--rule); cursor: default; }
+button.quiet, button.link { background: none; border: 0; padding: 0; color: var(--muted); font-size: 14px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+button.link { color: var(--ink); font-size: inherit; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 15px; cursor: pointer; }
+.check input { width: 15px; height: 15px; accent-color: var(--ink); margin: 0; }
+
+/* The chord now, and its notes on a keyboard */
+.now-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; padding: 24px 0 18px; }
+.now { min-width: 0; }
+.chord { font: 600 132px/1 var(--serif); white-space: nowrap; min-height: 132px; display: flex; align-items: baseline; }
+.chord .acc { font-size: 0.5em; margin: 0 0.03em 0 0.01em; position: relative; top: -0.55em; }
+.chord .kind { font-size: 0.5em; font-weight: 400; margin-left: 0.06em; }
+.chord .slash { font-size: 0.5em; font-weight: 400; color: var(--soft); margin-left: 0.08em; }
+.chord .idle { font-size: 0.34em; font-weight: 400; color: var(--rule); }
+.spelled { font-size: 16px; color: var(--soft); margin-top: 8px; min-height: 23px; }
+.spelled b { font-weight: 600; color: var(--ink); }
+.keys-box { flex: none; }
+.keys-box svg { display: block; }
+.lights { display: none; }  /* the Pod's two lights: only the looks of themes.css that ask for them show them */
+
+/* The input's level */
+.meter-row { display: grid; grid-template-columns: 96px 1fr 190px; align-items: center; gap: 14px; padding: 6px 0 20px; }
+.meter-row .label { margin: 0; }
+.meter { position: relative; height: 12px; background: var(--tint); border: 1px solid var(--line); }
+.meter-fill { height: 100%; width: 0; background: var(--blue); }
+.meter-fill.hot { background: var(--rust); }
+.meter-ticks span { position: absolute; top: 13px; font-size: 11px; color: var(--muted); transform: translateX(-50%); }
+.meter-ticks i { position: absolute; top: -1px; width: 1px; height: 12px; background: var(--rule); }
+.meter-value { font-size: 14px; color: var(--soft); text-align: right; }
+
+/* A strip of chords: the live session, and each lane of a recording */
+.figure { margin-top: 10px; }
+figcaption { margin-top: 8px; }
+.strip-box { border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); padding: 14px 0 0; }
+.strip { position: relative; height: 46px; }
+.axis { position: relative; height: 24px; border-top: 1px solid var(--ink); margin-top: 10px; }
+.axis span { position: absolute; top: 4px; font-size: 12px; color: var(--muted); transform: translateX(-50%); white-space: nowrap; }
+.axis span.end { transform: translateX(-100%); color: var(--ink); font-weight: 600; padding-right: 5px; background: var(--paper); }
+.axis i { position: absolute; top: 0; width: 1px; height: 5px; background: var(--ink); }
+.box { position: absolute; top: 0; bottom: 0; border: 1px solid var(--ink); border-left-width: 2px; background: var(--paper); padding: 0 6px; font-size: 15px; font-weight: 600;
+       display: flex; align-items: center; white-space: nowrap; overflow: hidden; }
+.box.none { border-color: var(--rule); color: var(--muted); font-weight: 400; background: var(--tint); }
+.box.open { border-style: dashed; color: var(--soft); }
+.box.on { background: var(--blue); color: var(--paper); border-color: var(--blue); }
+.box.thin { padding: 0; }
+
+/* Label and value, row by row */
+table { border-collapse: collapse; }
+.facts { width: 100%; }
+.facts td { padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 15px; vertical-align: top; }
+.facts td:first-child { color: var(--muted); width: 230px; padding-right: 16px; }
+.grid { width: 100%; }
+.grid th { text-align: left; font-weight: 600; font-size: 14px; padding: 5px 12px 5px 0; border-bottom: 1px solid var(--ink); }
+.grid td { padding: 4px 12px 4px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.grid .num { text-align: right; }
+.grid .who { white-space: nowrap; }
+.grid th.num { font-weight: 400; color: var(--soft); font-size: 13px; }
+.grid tr.on td { background: var(--blue-tint); }
+.after { display: flex; gap: 12px; margin-top: 16px; }
+
+/* Recording: the list on the left, the open recording on the right */
+#recording { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 44px; }
+.library { display: flex; flex-direction: column; gap: 9px; }
+.drop { border: 1px dashed var(--ink); padding: 18px 16px; margin-bottom: 6px; }
+.drop.over { background: var(--blue-tint); border-style: solid; }
+.drop-title { font: 600 18px/1.3 var(--serif); }
+.drop-text { font-size: 14px; color: var(--soft); margin-top: 4px; }
+.list { list-style: none; padding: 0; }
+.list li { padding: 8px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.list li.on .item-name { color: var(--blue); }
+.item-name { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+.item-sub { font-size: 13px; color: var(--muted); }
+.empty { border-top: 2px solid var(--ink); padding-top: 16px; max-width: 640px; color: var(--soft); }
+.empty-title { font: 600 22px/1.3 var(--serif); color: var(--ink); margin-bottom: 6px; }
+.title-row { border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.sub { margin-top: 4px; }
+.progress { margin-top: 12px; font-size: 15px; color: var(--soft); }
+.progress-bar { height: 4px; background: var(--tint); margin-top: 6px; } #progress-fill { height: 100%; width: 0; background: var(--blue); }
+.transport { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; padding: 4px 0 16px; }
+.time { font-size: 17px; min-width: 150px; }
+#delete { margin-left: auto; }
+
+/* The lanes of a recording: names stay put on the left, the track scrolls with time */
+.lanes { display: grid; grid-template-columns: 86px minmax(0, 1fr); border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); }
+.names { padding-top: 10px; } .names p { font-size: 13px; color: var(--muted); display: flex; align-items: center; }
+.scroller { overflow-x: auto; overflow-y: hidden; padding-top: 10px; }
+.track { position: relative; }
+.lane { position: relative; margin-bottom: 6px; }
+.lane.wave { height: 70px; } .lane.wave canvas { position: absolute; top: 0; height: 70px; }
+.lane.chords { height: 34px; } .lane.marks { height: 8px; }
+.lane.marks i { position: absolute; top: 0; height: 8px; background: var(--rust); }
+.lane.ruler { height: 22px; border-top: 1px solid var(--ink); margin: 4px 0 0; }
+.lane.ruler span { position: absolute; top: 4px; font-size: 12px; color: var(--muted); padding-left: 4px; white-space: nowrap; }
+.lane.ruler i { position: absolute; top: 0; width: 1px; height: 6px; background: var(--ink); }
+.cut { position: absolute; top: 0; bottom: 22px; width: 0; border-left: 1px dotted var(--rule); }
+.playhead { position: absolute; top: 0; bottom: 22px; width: 2px; background: var(--rust); pointer-events: none; }
+.tables { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 44px; }
+.chordlist { max-height: 300px; overflow-y: auto; border-bottom: 1px solid var(--ink); }
+.chordlist tr { cursor: pointer; }
+
+/* Figure view: only the result, for a picture */
+body.plain .controls, body.plain .look, body.plain .library, body.plain .transport, body.plain .after, body.plain .tabs, body.plain .chordlist, body.plain #recording h2:last-of-type { display: none; }
+body.plain #recording { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1100px) { #recording { grid-template-columns: 1fr; } .chord { font-size: 96px; min-height: 96px; } .tables { grid-template-columns: 1fr; } }

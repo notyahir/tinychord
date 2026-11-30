@@ -1,0 +1,380 @@
+/* TinyChord's looks. app.css draws the page as "Paper" and this file changes nothing of it: every rule below
+   is inside a block [data-theme="name"] { ... } and applies only when the picker has put that name on <html>
+   (themes.js), or is a part only a look uses (a display, the Pod's lights).
+
+   A look is one block. It names the colours and typefaces app.css already works from (--ink, --paper, --blue
+   for what sounds now, --rust for what needs the eye, --serif, --sans), a few more for what the script draws
+   (--wave, --key-* for the keyboard, --lit, --unlit and --glow for a display), and then whatever rules give
+   it its era: the window the chord sits in, the meter, the boxes of the strip, the buttons. To add one, add a
+   block here and a line to THEMES in themes.js. Nothing is fetched: typefaces are the computer's own, and
+   anything drawn is CSS or SVG.
+
+   The looks: led (a red readout of the 1970s), vfd (a fluorescent display of a 1980s tape deck), lcd (the
+   grey-green window of a 1980s synthesizer), crt (an amber terminal), rack (a silver hi-fi receiver with a
+   needle meter). */
+
+/* -----------------------------------------------------------------------------------------------------------
+   Parts a look may use */
+
+/* A display: the chord's name as dots or segments (themes.js), in place of type. It keeps its shape and
+   shrinks to fit, so a long name is smaller, never cut. */
+.display { display: block; height: 100%; max-width: 100%; }
+.display .unlit { fill: var(--unlit); }
+.display .lit { fill: var(--lit); filter: drop-shadow(0 0 var(--glow-size, 3px) var(--glow, transparent)); }
+.display .sign { fill: none; stroke-width: 4.6; stroke-linecap: round; stroke-linejoin: round; }
+.display .unlit.sign { stroke: var(--unlit); }
+.display .lit.sign { stroke: var(--lit); }
+
+/* The Daisy Pod's two lights (app.js works out their colours from firmware/common/chord_lights.h). A look
+   shows them with .lights { display: flex }. The seventh's blink is the board's: 90 ms of every 800. Where
+   motion is not wanted the blink is a ring round the light: whole for a major seventh, dashed for a flat one,
+   dotted for a diminished one. */
+.lights { align-items: center; gap: 9px; }
+.lights-name { font-size: 12px; color: var(--muted); margin-right: 2px; }
+.light { width: 13px; height: 13px; border-radius: 50%; background: var(--shade); box-shadow: 0 0 9px 1px var(--shade), inset 0 -2px 3px rgba(0, 0, 0, .35), inset 0 2px 2px rgba(255, 255, 255, .45); }
+.light.off { background: #2B2B2B; box-shadow: inset 0 1px 3px #000; }
+@keyframes light-bright { 0% { background: #FFF; box-shadow: 0 0 10px 2px #FFF; } 11.25%, 100% { background: var(--shade); } }
+@keyframes light-dark { 0% { background: #2B2B2B; box-shadow: none; } 11.25%, 100% { background: var(--shade); } }
+@keyframes light-dark-twice { 0%, 22.5% { background: #2B2B2B; box-shadow: none; } 11.25%, 33.75%, 100% { background: var(--shade); } }
+@media (prefers-reduced-motion: no-preference) {
+  .light.seventh-1 { animation: light-bright .8s step-end infinite; }
+  .light.seventh-2 { animation: light-dark .8s step-end infinite; }
+  .light.seventh-3 { animation: light-dark-twice .8s step-end infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .light.seventh-1 { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .light.seventh-2 { outline: 2px dashed var(--ink); outline-offset: 2px; }
+  .light.seventh-3 { outline: 2px dotted var(--ink); outline-offset: 2px; }
+}
+
+/* -----------------------------------------------------------------------------------------------------------
+   led: a bench instrument of the 1970s. A putty-grey painted panel with black lettering, chunky keys, and
+   behind dark red filter windows a readout of red segments: the chord in fourteen-segment characters, the
+   level as a row of sixty lamps, one for each decibel. */
+[data-theme="led"] {
+  --ink: #1F1C19; --soft: #3B3731; --muted: #534D46; --line: #B3AC9D; --rule: #8F887A; --tint: #C9C2B3; --paper: #D9D3C5;
+  --blue: #A8190B; --blue-tint: #EDC4B4; --rust: #8C1207; --green: #37D45A;
+  --serif: "Helvetica Neue", Helvetica, Arial, sans-serif; --sans: "Helvetica Neue", Helvetica, Arial, sans-serif; --mono: Menlo, Monaco, Consolas, "DejaVu Sans Mono", monospace;
+  --glass: #170303; --lit: #FF3A22; --unlit: #3D0D08; --glow: rgba(255, 45, 20, .8); --dim: #FF7A66; --edge: #8E2014; --alert: #FFB52E;
+  --wave: #D8301C; --key-white: #F3EEE1; --key-black: #1F1C19; --key-line: #1F1C19; --key-root: #E32B14; --key-tone: #E8922A; --key-bass: #1F1C19; --key-ring: #F3EEE1;
+
+  body { background: linear-gradient(#DDD7CA, #D2CCBD) fixed; }
+  .bar { background: #1F1C19; color: #E9E2D2; border-bottom: 4px solid #A8190B; }
+  .brand { font: italic 700 24px/1 var(--sans); letter-spacing: .01em; }
+  .tabs button { color: #A9A294; } .tabs button.on { color: #FFF; border-bottom-color: var(--lit); }
+  .device, .look, .bar button.quiet { color: #CFC8B8; }
+  .lamp { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #4A1710; }
+  .device.there .lamp { box-shadow: 0 0 7px var(--green); } .device.busy .lamp { background: var(--alert); box-shadow: 0 0 7px var(--alert); }
+  .label, h2, .grid th:not(.num) { text-transform: uppercase; letter-spacing: .08em; font-size: 11px; font-weight: 700; color: var(--soft); }
+  .message { font-weight: 600; }
+  .tables { grid-template-columns: minmax(0, 1fr); gap: 0; }
+
+  /* keys: square, raised, the one pressed dark, the one that starts things orange */
+  .seg { border: 0; gap: 5px; }
+  .seg button, .seg button:last-child, select, button.primary, a.button, .after button { border: 1px solid #5E584E; border-radius: 3px; background: linear-gradient(#F4EFE3, #CEC7B7); box-shadow: 0 2px 0 #6C665B, 0 3px 4px rgba(0, 0, 0, .25); color: var(--ink); }
+  .seg button.on { background: linear-gradient(#3A342E, #1F1C19); color: #F6EBD2; box-shadow: 0 1px 0 #000; transform: translateY(1px); }
+  .seg button:disabled { color: #777063; } .seg button.on:disabled { color: #CFC6B2; }
+  button.primary { background: linear-gradient(#F3A650, #D97B1E); border-color: #8A4A0C; color: #2A1500; }
+  button.primary.stop { background: linear-gradient(#E3553F, #B8281A); border-color: #6E1208; color: #FFF3E8; }
+  button.primary:disabled { background: #BDB6A7; border-color: #8F887A; color: #6E685E; box-shadow: none; }
+  .bar select { background: #2E2A26; color: #E9E2D2; border-color: #000; box-shadow: none; }
+
+  /* the windows */
+  .now { flex: 1; position: relative; }
+  .lights { display: flex; position: absolute; top: 0; right: 0; }
+  .chord { display: block; height: 150px; min-height: 0; padding: 20px 24px; }
+  .chord, .meter, .strip-box, .lanes, .time { background: var(--glass); border: 2px solid #0B0B0B; border-radius: 4px; box-shadow: inset 0 0 20px #000, 0 1px 0 #F6F1E6; }
+  .display.faint .lit { opacity: .8; }
+  .time { color: var(--lit); font: 700 17px/1 var(--mono); padding: 8px 11px; text-shadow: 0 0 7px var(--glow); min-width: 0; }
+  .transport { gap: 12px; } .transport .seg button { padding: 6px 10px; } a.button { padding: 6px 12px; }
+
+  .meter-row { grid-template-columns: 96px 1fr 260px; padding-bottom: 26px; }
+  .meter { height: 22px; }
+  .meter::before, .meter-fill { background: radial-gradient(circle, currentColor 0 3.6px, transparent 4.6px) 0 0 / calc(100% / 60) 100%; }
+  .meter::before { content: ""; position: absolute; inset: 0; color: var(--unlit); }
+  .meter-fill { position: relative; width: 100% !important; color: var(--lit); filter: drop-shadow(0 0 3px var(--glow));
+                clip-path: inset(0 calc(100% - var(--level, 0) * 100%) 0 0); clip-path: inset(0 calc(100% - round(down, var(--level, 0) * 100%, 100% / 60)) 0 0); }
+  .meter-fill.hot { background: radial-gradient(circle, currentColor 0 3.6px, transparent 4.6px) 0 0 / calc(100% / 60) 100%; color: var(--alert); filter: drop-shadow(0 0 4px var(--alert)); }
+  .meter-ticks i { top: 21px; height: 5px; background: var(--ink); } .meter-ticks span { top: 27px; color: var(--soft); font-weight: 600; }
+
+  .strip-box { padding: 14px 14px 0; }
+  .scroller { color-scheme: dark; }
+  .box { background: transparent; border-color: var(--edge); color: var(--lit); font-family: var(--mono); font-size: 14px; text-shadow: 0 0 6px var(--glow); }
+  .box.none { background: transparent; border-color: #5A160E; color: #D96552; text-shadow: none; }
+  .box.open { color: var(--dim); }
+  .box.on { background: var(--lit); border-color: var(--lit); color: var(--glass); text-shadow: none; box-shadow: 0 0 12px var(--glow); }
+  .axis, .lane.ruler { border-top-color: var(--edge); }
+  .axis span, .lane.ruler span, .names p { color: var(--dim); } .names p { padding-left: 10px; }
+  .axis span.end { background: var(--glass); color: #FFE1DA; }
+  .axis i, .lane.ruler i { background: var(--dim); }
+  .cut { border-left-color: var(--dim); }
+  .playhead { background: var(--alert); box-shadow: 0 0 7px var(--alert); } .lane.marks i { background: var(--alert); }
+  .drop { border-radius: 3px; } .drop.over { background: var(--blue-tint); }
+}
+
+/* -----------------------------------------------------------------------------------------------------------
+   vfd: a tape deck of the 1980s. A black panel with small white lettering and, behind smoked glass, a vacuum
+   fluorescent display: blue-green dots for the chord, a bar of segments for the level that turns orange near
+   the top, and the fine mesh of the tube's grid over all of it. */
+[data-theme="vfd"] {
+  color-scheme: dark;
+  --ink: #D7DCE0; --soft: #B1B8BE; --muted: #8F979E; --line: #2B3035; --rule: #4E555C; --tint: #181B1E; --paper: #0F1113;
+  --blue: #6CFFE8; --blue-tint: #0E3A35; --rust: #FF7350; --green: #6CFFE8;
+  --serif: "Avenir Next Condensed", "DIN Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif; --sans: var(--serif); --mono: Menlo, Monaco, Consolas, "DejaVu Sans Mono", monospace;
+  --glass: #030A09; --lit: #6CFFE8; --unlit: #0B2320; --glow: rgba(60, 255, 215, .85); --glow-size: 2.2px; --dim: #3FCDB9; --edge: #1F7268;
+  --mesh: linear-gradient(rgba(108, 255, 232, .045) 1px, transparent 1px) 0 0 / 4px 4px, linear-gradient(90deg, rgba(108, 255, 232, .045) 1px, transparent 1px) 0 0 / 4px 4px;
+  --wave: #3FCDB9; --key-white: #06110F; --key-black: #12423C; --key-line: #2A8C80; --key-root: #FF7350; --key-tone: #6CFFE8; --key-bass: #F2FFFC; --key-ring: #030A09;
+
+  body { background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .022) 0 1px, transparent 1px 3px), linear-gradient(#131517, #0C0E10) fixed; font-size: 17px; }
+  .bar { border-bottom: 1px solid #000; box-shadow: 0 1px 0 #2B3035; }
+  .brand { font: 600 24px/1 var(--sans); letter-spacing: .22em; text-transform: uppercase; }
+  .tabs button { text-transform: uppercase; letter-spacing: .12em; font-size: 15px; } .tabs button.on { color: var(--lit); border-bottom-color: var(--lit); text-shadow: 0 0 9px var(--glow); }
+  .lamp { flex: none; border-radius: 50%; background: var(--unlit); } .device.there .lamp { box-shadow: 0 0 7px var(--glow); } .device.busy .lamp { background: var(--rust); box-shadow: 0 0 7px var(--rust); }
+  .label, h2, .grid th:not(.num) { text-transform: uppercase; letter-spacing: .14em; font-size: 12px; font-weight: 500; }
+  h2 { border-bottom-color: var(--rule); color: var(--soft); }
+  .hint, .sub, figcaption, .item-sub, .drop-text { font-size: 15px; }
+
+  /* keys: black plastic, with a slot above the name that lights for the one chosen */
+  .seg { border: 0; gap: 3px; }
+  .seg button, .seg button:last-child, select, button.primary, a.button, .after button { border: 1px solid #000; border-radius: 2px; background: linear-gradient(#2D3136, #191B1E); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .13), 0 1px 2px #000; color: var(--ink); }
+  .seg button::before { content: ""; display: block; width: 20px; height: 3px; margin: 0 auto 5px; background: var(--unlit); }
+  .seg button.on { background: linear-gradient(#15181B, #1F2327); color: var(--lit); text-shadow: 0 0 8px var(--glow); box-shadow: inset 0 2px 4px #000; }
+  .seg button.on::before { background: var(--lit); box-shadow: 0 0 7px var(--glow); }
+  .seg button:disabled { color: #6F777E; } .seg button.on:disabled { color: var(--dim); text-shadow: none; }
+  button.primary { background: linear-gradient(#E9ECEF, #A9B0B6); color: #0F1113; }
+  button.primary.stop { background: linear-gradient(#2D3136, #191B1E); color: var(--rust); border-color: #000; text-shadow: 0 0 8px rgba(255, 115, 80, .6); }
+  button.primary:disabled { background: #25282C; color: var(--rule); border-color: #000; }
+  .check input { accent-color: var(--lit); }
+
+  /* the glass */
+  .now { flex: 1; position: relative; }
+  .lights { display: flex; position: absolute; top: 0; right: 0; }
+  .chord { display: block; height: 152px; min-height: 0; padding: 22px 26px; }
+  .chord, .meter, .strip-box, .lanes, .time, .keys-box svg { background: var(--mesh), var(--glass); border: 1px solid #000; border-radius: 3px; box-shadow: 0 0 0 1px #2B3035, inset 0 0 26px #000; }
+  .keys-box svg { padding: 8px; box-sizing: content-box; }
+  .display.faint .lit { opacity: .78; }
+  .spelled b { color: var(--lit); }
+  .time { color: var(--lit); font: 400 19px/1 var(--mono); padding: 9px 14px; text-shadow: 0 0 8px var(--glow); min-width: 0; }
+
+  .meter-row { padding-bottom: 26px; }
+  .meter { height: 24px; }
+  .meter::before, .meter-fill { -webkit-mask: repeating-linear-gradient(90deg, #000 0, #000 calc(100% / 48 - 2px), transparent calc(100% / 48 - 2px), transparent calc(100% / 48));
+                                mask: repeating-linear-gradient(90deg, #000 0, #000 calc(100% / 48 - 2px), transparent calc(100% / 48 - 2px), transparent calc(100% / 48)); }
+  .meter::before { content: ""; position: absolute; inset: 4px 3px; background: var(--unlit); }
+  .meter-fill { position: absolute; inset: 4px 3px; width: auto !important; height: auto; background: linear-gradient(90deg, var(--lit) 0 90%, var(--rust) 90%); filter: drop-shadow(0 0 3px var(--glow));
+                clip-path: inset(0 calc(100% - var(--level, 0) * 100%) 0 0); clip-path: inset(0 calc(100% - round(down, var(--level, 0) * 100%, 100% / 48)) 0 0); }
+  .meter-fill.hot { background: var(--rust); filter: drop-shadow(0 0 4px var(--rust)); }
+  .meter-ticks i { top: 24px; height: 5px; } .meter-ticks span { top: 30px; font-size: 12px; }
+  .meter-value { font-size: 15px; }
+
+  .strip-box { padding: 14px 14px 0; }
+  .box { background: transparent; border-color: var(--edge); border-left-color: var(--lit); color: var(--lit); font: 400 14px var(--mono); text-shadow: 0 0 7px var(--glow); }
+  .box.none { background: transparent; border-color: #154740; color: #58BFB0; text-shadow: none; }
+  .box.open { color: var(--dim); }
+  .box.on { background: var(--lit); border-color: var(--lit); color: var(--glass); font-weight: 700; text-shadow: none; box-shadow: 0 0 14px var(--glow); }
+  .axis, .lane.ruler { border-top-color: var(--edge); }
+  .axis span, .lane.ruler span, .names p { color: var(--dim); font-size: 13px; } .names p { padding-left: 10px; }
+  .axis span.end { background: var(--glass); color: var(--lit); }
+  .axis i, .lane.ruler i { background: var(--dim); }
+  .cut { border-left-color: var(--edge); }
+  .playhead { box-shadow: 0 0 8px var(--rust); }
+  .grid tr.on td { color: var(--lit); }
+  .drop { border-color: var(--rule); } .drop-title, .empty-title, h1 { font-weight: 500; letter-spacing: .04em; }
+  .facts td, .grid td, .check, .item-name { font-size: 16px; }
+}
+
+/* -----------------------------------------------------------------------------------------------------------
+   lcd: a digital synthesizer of the 1980s. A dark brown panel, flat membrane buttons in teal and salmon, and
+   an unlit grey-green liquid crystal window where everything is dark squares: the chord in 5 by 7 characters,
+   the level as a bar of blocks, the chord under the playhead in reverse. */
+[data-theme="lcd"] {
+  color-scheme: dark;
+  --ink: #EDE6D6; --soft: #CBC3B2; --muted: #A69E8E; --line: #4A423D; --rule: #6E655D; --tint: #3A3330; --paper: #2A2422;
+  --blue: #5CCBB6; --blue-tint: #1F4A43; --rust: #F29488; --green: #5CCBB6;
+  --serif: "Helvetica Neue", Helvetica, Arial, sans-serif; --sans: "Helvetica Neue", Helvetica, Arial, sans-serif; --mono: Menlo, Monaco, Consolas, "DejaVu Sans Mono", monospace;
+  --glass: #A9B38F; --lit: #1E2A1B; --unlit: rgba(30, 42, 27, .075); --glow: rgba(30, 42, 27, .28); --dim: #2C3827;
+  --wave: #2C3827; --key-white: #EDE6D6; --key-black: #1A1614; --key-line: #1A1614; --key-root: #F29488; --key-tone: #3FB7A1; --key-bass: #8A7F74; --key-ring: #EDE6D6;
+
+  body { background: linear-gradient(#2E2826, #262120) fixed; }
+  .bar { border-bottom: 3px solid var(--blue); }
+  .brand { font: 700 22px/1 var(--sans); letter-spacing: .3em; text-transform: uppercase; }
+  .tabs button.on { color: var(--blue); border-bottom-color: var(--blue); }
+  .lamp { flex: none; border-radius: 2px; background: #4A423D; }
+  .label, h2, .grid th:not(.num) { text-transform: uppercase; letter-spacing: .1em; font-size: 11px; font-weight: 700; color: var(--blue); }
+  h2 { border-bottom-color: var(--blue); }
+  .grid th.num { color: var(--blue); }
+  .tables { grid-template-columns: minmax(0, 1fr); gap: 0; }
+
+  /* membrane buttons: flat, a little rounded, teal for the one chosen */
+  .seg { border: 0; gap: 4px; }
+  .seg button, .seg button:last-child, select, button.primary, a.button, .after button { border: 1px solid #171311; border-radius: 4px; background: #4A423D; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); color: var(--ink); }
+  .seg button.on { background: var(--blue); color: #10211D; font-weight: 600; }
+  .seg button:disabled { color: #9A9186; } .seg button.on:disabled { background: #3F8E80; color: #0B1714; }
+  button.primary { background: var(--blue); color: #10211D; }
+  button.primary.stop { background: var(--rust); color: #33100B; border-color: #171311; }
+  button.primary:disabled { background: #3A3330; color: #857C72; border-color: #171311; }
+  .check input { accent-color: var(--blue); }
+
+  /* the window: a deep black bezel round grey-green glass */
+  .now { flex: 1; position: relative; }
+  .lights { display: flex; position: absolute; top: 0; right: 0; }
+  .chord { display: block; height: 156px; min-height: 0; padding: 20px 24px; }
+  .chord, .meter, .strip-box, .lanes, .time { background: linear-gradient(170deg, #B4BD99, #A3AD89); border: 6px solid #0E0C0B; border-radius: 7px; box-shadow: inset 0 3px 9px rgba(20, 30, 15, .55), 0 1px 0 #4A423D; color: var(--lit); }
+  .display { --glow-size: 0; } .display .lit { filter: drop-shadow(1.3px 1.3px 0 var(--glow)); }
+  .display.faint .lit { opacity: .82; }
+  .time { font: 700 17px/1 var(--mono); padding: 7px 10px; border-width: 4px; min-width: 0; }
+  .transport { gap: 12px; } .transport .seg button { padding: 6px 10px; } a.button { padding: 6px 12px; }
+  .lanes { grid-template-columns: 100px minmax(0, 1fr); }
+
+  .meter-row { grid-template-columns: 96px 1fr 260px; padding-bottom: 26px; }
+  .meter { height: 30px; }
+  .meter::before, .meter-fill { -webkit-mask: repeating-linear-gradient(90deg, #000 0, #000 calc(100% / 60 - 1.5px), transparent calc(100% / 60 - 1.5px), transparent calc(100% / 60));
+                                mask: repeating-linear-gradient(90deg, #000 0, #000 calc(100% / 60 - 1.5px), transparent calc(100% / 60 - 1.5px), transparent calc(100% / 60)); }
+  .meter::before { content: ""; position: absolute; inset: 3px; background: var(--unlit); }
+  .meter-fill { position: absolute; inset: 3px; width: auto !important; height: auto; background: var(--lit);
+                clip-path: inset(0 calc(100% - var(--level, 0) * 100%) 0 0); clip-path: inset(0 calc(100% - round(down, var(--level, 0) * 100%, 100% / 60)) 0 0); }
+  .meter-fill.hot { background: var(--lit); }
+  .meter:has(.hot) { border-color: var(--rust); }  /* a window of one colour cannot turn red, so its frame does */
+  .meter-ticks i { top: 25px; height: 5px; } .meter-ticks span { top: 31px; }
+
+  .strip-box { padding: 12px 12px 0; }
+  .box { background: transparent; border-color: var(--lit); color: var(--lit); font: 700 14px var(--mono); }
+  .box.none { background: transparent; border-style: dotted; border-color: #4D5943; color: #36402F; font-weight: 400; }
+  .box.open { color: var(--dim); }
+  .box.on { background: var(--lit); border-color: var(--lit); color: #B7C19C; }
+  .axis, .lane.ruler { border-top-color: var(--lit); }
+  .axis span, .lane.ruler span, .names p { color: var(--dim); font-weight: 600; } .names p { padding-left: 10px; }
+  .axis span.end { background: #A6B08C; color: var(--lit); }
+  .axis i, .lane.ruler i { background: var(--lit); }
+  .cut { border-left-color: var(--dim); }
+  .playhead { background: var(--lit); width: 3px; }
+  .lane.marks i { background: repeating-linear-gradient(45deg, var(--lit) 0 2px, transparent 2px 4px); outline: 1px solid var(--lit); outline-offset: -1px; }
+  .scroller { color-scheme: light; }
+  .grid tr.on td { color: #EFFFFA; }
+}
+
+/* -----------------------------------------------------------------------------------------------------------
+   crt: a terminal with an amber tube. One colour on black in one fixed-width typeface, the chosen thing in
+   reverse, a soft glow round every character, scan lines down the glass and a cursor that blinks after the
+   chord's notes. */
+@keyframes crt-cursor { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes crt-flicker { 0%, 100% { opacity: 1; } 48% { opacity: .93; } 52% { opacity: .98; } }
+[data-theme="crt"] {
+  color-scheme: dark;
+  --ink: #FFB000; --soft: #EBA200; --muted: #C58800; --line: #5C3F00; --rule: #8A5E00; --tint: #1C1300; --paper: #0B0700;
+  --blue: #FFB000; --blue-tint: #4A3300; --rust: #FFEBB0; --green: #FFB000;
+  --mono: Menlo, Monaco, Consolas, "DejaVu Sans Mono", "Courier New", monospace; --serif: var(--mono); --sans: var(--mono);
+  --glow: rgba(255, 176, 0, .5);
+  --wave: #C58800; --key-white: #0B0700; --key-black: #5C3F00; --key-line: #C58800; --key-root: #FFEBB0; --key-tone: #FFB000; --key-bass: #C58800; --key-ring: #0B0700;
+
+  body { background: radial-gradient(ellipse at 50% 40%, #171000 0, #0B0700 65%, #040200 100%) fixed; font-size: 15px; text-shadow: 0 0 6px var(--glow); min-height: 100vh; }
+  body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 10;
+                background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .28) 0 1px, transparent 1px 3px), radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, .55) 100%); }
+  @media (prefers-reduced-motion: no-preference) { body::after { animation: crt-flicker 4s linear infinite; } .spelled::after { animation: crt-cursor 1.1s step-end infinite; } }
+  .brand { font: 700 22px/1 var(--mono); text-transform: uppercase; white-space: nowrap; } .brand::before { content: "> "; }
+  .lamp { flex: none; }
+  .tabs button { font-size: 15px; border: 0; padding: 5px 12px; } .tabs button.on { background: var(--ink); color: var(--paper); text-shadow: none; }
+  .label, h2, .grid th:not(.num) { text-transform: uppercase; font-size: 12px; letter-spacing: .06em; }
+  .tables { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .lanes { grid-template-columns: 118px minmax(0, 1fr); } .transport { gap: 12px 16px; }
+  h1 { font-weight: 700; font-size: 24px; } h2 { border-bottom-style: dashed; } h2::before { content: "== "; } h2::after { content: " =="; }
+  .hint, .sub, figcaption, .item-sub, .drop-text { font-size: 13px; }
+  .message:not(:empty)::before { content: "*** "; }
+  .seg button, select, a.button, .after button { background: transparent; text-shadow: inherit; }
+  .seg button.on { background: var(--ink); color: var(--paper); text-shadow: none; } .seg button:disabled { color: var(--muted); } .seg button.on:disabled { background: var(--muted); color: var(--paper); }
+  button.primary { text-shadow: none; }
+  button.primary.stop { background: transparent; text-shadow: 0 0 6px var(--glow); }
+  button.primary:disabled { background: transparent; color: var(--rule); }
+  .controls, .title-row, .facts td, .grid td, .list li { border-bottom-style: dashed; }
+
+  .chord { font-weight: 700; text-shadow: 0 0 22px rgba(255, 176, 0, .55), 0 0 4px rgba(255, 200, 80, .7); }
+  .chord .kind, .chord .slash { font-weight: 400; } .chord .slash { color: var(--soft); } .chord .idle { color: var(--muted); }
+  .spelled::after { content: "\2588"; margin-left: 10px; }
+  .meter { height: 16px; border-color: var(--rule); }
+  .meter-fill { -webkit-mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 10px); mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 10px); box-shadow: 0 0 8px var(--glow); }
+  .meter-ticks i { top: 15px; height: 4px; } .meter-ticks span { top: 20px; }
+  .meter-row { grid-template-columns: 110px 1fr 340px; padding-bottom: 24px; }
+  .strip-box, .lanes { border-top-style: double; border-bottom-style: double; border-width: 3px 0; }
+  .box { background: transparent; font-weight: 400; font-size: 14px; }
+  .box.none { background: transparent; border-style: dotted; color: var(--muted); }
+  .box.on { background: var(--ink); border-color: var(--ink); border-style: solid; color: var(--paper); font-weight: 700; text-shadow: none; }
+  .axis span.end { background: #0D0900; }
+  .grid tr.on td { text-shadow: none; background: var(--ink); color: var(--paper); }
+  .list li.on .item-name::before { content: "> "; }
+  .drop.over { border-style: double; }
+  .playhead { box-shadow: 0 0 8px var(--rust); }
+}
+
+/* -----------------------------------------------------------------------------------------------------------
+   rack: a silver hi-fi receiver of the 1970s. A brushed aluminium face with engraved black lettering between
+   walnut cheeks, the chord lit ice blue on a black tuning dial with a red pointer, silver push buttons, and
+   the input's level on a cream meter with a needle. */
+[data-theme="rack"] {
+  --ink: #17191C; --soft: #30343A; --muted: #42474E; --line: #9EA3A9; --rule: #7F858C; --tint: #B4B8BD; --paper: #C7CACE;
+  --blue: #1B4C88; --blue-tint: #AFC6DF; --rust: #8A1B10; --green: #35B866;
+  --serif: Futura, "Avenir Next", "Century Gothic", "Gill Sans", "Helvetica Neue", sans-serif; --sans: "Avenir Next", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --glass: #080B10; --dial: #D3E8FF; --dial-dim: #8DB6E3; --dial-glow: rgba(80, 165, 255, .85); --lamp: #FFB54A; --pointer: #FF4A36;
+  --wave: #8DB6E3; --key-white: #F7F3E8; --key-black: #17191C; --key-line: #17191C; --key-root: #D93A2B; --key-tone: #2F7BCB; --key-bass: #17191C; --key-ring: #F7F3E8;
+
+  body { background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .13) 0 1px, rgba(0, 0, 0, .035) 1px 2px, transparent 2px 3px), linear-gradient(#DADDE1, #C4C7CB 420px, #B9BDC2) fixed; min-height: 100vh; padding: 0 24px; }
+  body::before, body::after { content: ""; position: fixed; top: 0; bottom: 0; width: 24px; z-index: 5;
+                              background: repeating-linear-gradient(2deg, rgba(0, 0, 0, .16) 0 2px, transparent 2px 9px), linear-gradient(90deg, #4B2C16, #7B4A27 45%, #55321A); box-shadow: 0 0 6px rgba(0, 0, 0, .6); }
+  body::before { left: 0; } body::after { right: 0; }
+  .bar { border-bottom: 1px solid #5A5F66; box-shadow: 0 1px 0 rgba(255, 255, 255, .65); }
+  .brand { font: 500 25px/1 var(--serif); letter-spacing: .16em; text-transform: lowercase; text-shadow: 0 1px 0 rgba(255, 255, 255, .7); }
+  .tabs button { font-family: var(--serif); text-transform: uppercase; letter-spacing: .12em; font-size: 14px; color: var(--muted); }
+  .lamp { flex: none; border-radius: 50%; width: 10px; height: 10px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .5); } .device.there .lamp { box-shadow: 0 0 6px var(--green), inset 0 1px 1px rgba(255, 255, 255, .6); }
+  .label, h2, .grid th:not(.num) { font-family: var(--serif); text-transform: uppercase; letter-spacing: .14em; font-size: 11px; font-weight: 500; color: var(--soft); text-shadow: 0 1px 0 rgba(255, 255, 255, .6); }
+  .tables { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  h1 { font-weight: 500; letter-spacing: .02em; }
+  h2, .controls, .title-row { border-bottom-color: #5A5F66; box-shadow: 0 1px 0 rgba(255, 255, 255, .65); }
+  .facts td, .grid td, .list li { border-bottom-color: #8D9299; }
+
+  /* push buttons: silver, and the one pushed in goes dark and lights its name */
+  .seg { border: 0; gap: 4px; }
+  .seg button, .seg button:last-child, select, button.primary, a.button, .after button { border: 1px solid #6B7077; border-radius: 2px; background: linear-gradient(#FBFBFC, #CDD0D4 48%, #AEB3B8); box-shadow: inset 0 1px 0 #FFF, 0 1px 2px rgba(0, 0, 0, .4); color: var(--ink); }
+  .seg button.on { background: linear-gradient(#0D1117, #1B222B); border-color: #000; color: var(--dial); text-shadow: 0 0 8px var(--dial-glow); box-shadow: inset 0 2px 5px #000; }
+  .seg button:disabled { color: #70757C; } .seg button.on:disabled { color: var(--dial-dim); text-shadow: none; }
+  button.primary { background: linear-gradient(#30353C, #0F1215); border-color: #000; color: #F4F5F6; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 1px 2px rgba(0, 0, 0, .5); }
+  button.primary.stop { background: linear-gradient(#30353C, #0F1215); border-color: #000; color: #FF9C8C; }
+  button.primary:disabled { background: #AEB3B8; border-color: #8D9299; color: #6B7077; box-shadow: none; }
+
+  /* the dial: black glass, lit from behind */
+  .now { flex: 1; position: relative; }
+  .lights { display: flex; position: absolute; top: 0; right: 0; }
+  .chord, .strip-box, .lanes, .time { background: linear-gradient(#0B0F15, #05070A); border: 1px solid #000; border-radius: 3px; box-shadow: inset 0 0 0 1px #2A3038, inset 0 10px 26px #000, 0 1px 0 rgba(255, 255, 255, .75); color: var(--dial); }
+  .chord { font-weight: 400; min-height: 168px; padding: 12px 28px 24px; text-shadow: 0 0 16px var(--dial-glow), 0 0 3px rgba(255, 255, 255, .6); }
+  .chord .kind { font-weight: 400; } .chord .slash { color: var(--dial-dim); } .chord .idle { color: var(--dial-dim); }
+  .time { font: 500 18px/1 var(--serif); letter-spacing: .04em; padding: 8px 11px; text-shadow: 0 0 8px var(--dial-glow); min-width: 0; }
+  .transport { gap: 12px; } .transport .seg button { padding: 6px 10px; } a.button { padding: 6px 12px; }
+  .lanes { grid-template-columns: 112px minmax(0, 1fr); }
+
+  /* the meter: a needle over a cream face, swinging 84 degrees from 60 dB below full scale to full scale */
+  .meter-row { grid-template-columns: 96px 300px 1fr; padding: 4px 0 18px; }
+  .meter { --pivot: -46px; height: 150px; overflow: hidden; background: radial-gradient(130% 100% at 50% 110%, #FFF8DC, #F3E5B8 55%, #D8C48E); border: 3px solid #0C0D0F; border-radius: 5px; box-shadow: inset 0 0 16px rgba(110, 75, 0, .5), 0 1px 0 rgba(255, 255, 255, .75); }
+  .meter::before { content: ""; position: absolute; left: calc(50% - 150px); bottom: calc(var(--pivot) - 150px); width: 300px; height: 300px; border-radius: 50%;
+                   background: conic-gradient(from -42deg, #17191C 0 75.6deg, #C5281A 75.6deg 84deg, transparent 84deg);
+                   -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)); mask: radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)); }
+  .meter-fill { position: absolute; left: calc(50% - 1px); bottom: var(--pivot); width: 2px !important; height: 172px; background: linear-gradient(to top, transparent 0 50px, #17191C 50px); transform-origin: 50% 100%;
+                transform: rotate(calc((var(--level, 0) - .5) * 84deg)); }
+  .meter-fill.hot { background: linear-gradient(to top, transparent 0 50px, #C5281A 50px); }
+  @media (prefers-reduced-motion: no-preference) { .meter-fill { transition: transform .16s ease-out; } }
+  .meter-ticks i { left: calc(50% - .5px) !important; top: auto; bottom: var(--pivot); width: 1px; height: 162px; background: linear-gradient(to bottom, #17191C 0 12px, transparent 12px); transform-origin: 50% 100%; transform: rotate(calc((var(--at) - .5) * 84deg)); }
+  .meter-ticks span { left: calc(50% - 16px) !important; top: auto; bottom: var(--pivot); width: 32px; height: 181px; text-align: center; font: 600 11px/1 var(--sans); color: #17191C; transform-origin: 50% 100%; transform: rotate(calc((var(--at) - .5) * 84deg)); }
+  .meter-ticks::after { content: "dB"; position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; font: 600 11px/1 var(--serif); letter-spacing: .2em; color: #5F4E1F; }
+  .meter-value { text-align: left; padding-left: 10px; }
+
+  .strip-box { padding: 14px 14px 0; }
+  .scroller { color-scheme: dark; }
+  .box { background: transparent; border: 0; border-left: 1px solid var(--dial-dim); color: var(--dial); font: 500 15px var(--serif); letter-spacing: .03em; text-shadow: 0 0 9px var(--dial-glow); }
+  .box.none { background: transparent; color: #86A6CB; text-shadow: none; }
+  .box.open { border-left-style: dashed; color: #A9CDF2; }
+  .box.on { background: var(--lamp); color: #17191C; text-shadow: none; box-shadow: 0 0 14px rgba(255, 181, 74, .7); }
+  .axis, .lane.ruler { border-top-color: var(--dial-dim); }
+  .axis span, .lane.ruler span, .names p { color: var(--dial-dim); } .names p { padding-left: 10px; font-family: var(--serif); text-transform: uppercase; letter-spacing: .08em; font-size: 11px; }
+  .axis span.end { background: #06080C; color: var(--dial); }
+  .axis i, .lane.ruler i { background: var(--dial-dim); }
+  .cut { border-left-color: #5F7FA6; }
+  .playhead { background: var(--pointer); width: 3px; box-shadow: 0 0 9px var(--pointer); } .lane.marks i { background: var(--pointer); }
+  .drop { border-color: #5A5F66; background: rgba(255, 255, 255, .18); }
+}

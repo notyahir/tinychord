@@ -1,0 +1,5 @@
+recording,start_s,frames,features_intact,same_frames,numbers_first_differ,laptop_network_ms,laptop_decoder_ms,board_network_ms,board_feed_forward_ms,board_convolution_ms,board_attention_ms,board_output_ms,board_decoder_ms,board_sending_s,board_exchange_s,laptop_root,laptop_mirex_majmin,laptop_mirex_sevenths,board_root,board_mirex_majmin,board_mirex_sevenths
+-3lY1BwwmLM,179.931,861,1,861,nowhere,547.7,0.4,41995,14338,3544,24019,95,78,0.844568,43.0193,0.415882,0.262887,0.262887,0.415882,0.262887,0.262887
+DSlaIBACpUM,139.947,861,1,861,nowhere,536.6,0.3,41992,14334,3542,24021,95,78,0.846426,43.0155,0.242834,0.228587,0.181853,0.242834,0.228587,0.181853
+STOuIWxs_Pg,159.939,861,1,861,nowhere,531.9,0.4,41994,14336,3542,24022,95,78,0.846473,43.0179,0.450152,0.558206,0.541497,0.450152,0.558206,0.541497
+j6SyZuV1WRI,79.9695,861,1,861,nowhere,530.3,0.3,42000,14339,3544,24022,95,78,0.844802,43.0237,0.349057,0.223139,0.161347,0.349057,0.223139,0.161347

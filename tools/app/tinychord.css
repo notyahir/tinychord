@@ -1,0 +1,86 @@
+/* The live widgets of the TinyChord screens. Sizes are in cells (--cw) and rows (em). */
+
+:root {
+  --green: #55ff55;
+  --yellow: #ffff55;
+  --hot: #ff5555;
+}
+
+/* Chord now: the name at five times the text size, so it reads across a room */
+
+.chordbox { height: 7em; background: var(--navy); color: var(--white); }
+.chordbox .box-title { left: calc(2 * var(--cw)); }
+.chord-name { position: absolute; inset: 1em 0; display: grid; place-items: center; }
+.chord-name span { font-size: 5em; }
+.chord-name.long span { font-size: 4em; }
+.chord-name.quiet span { font-size: 4em; color: var(--gray); }
+.chord-spoken, .chord-note { position: absolute; bottom: 0; padding: 0 var(--cw); background: var(--navy); }
+.chord-spoken { left: calc(2 * var(--cw)); }
+/* How often an answer comes sits on the top line, so that a long name in words has the bottom line to
+   itself. */
+.chord-note { top: 0; bottom: auto; right: calc(2 * var(--cw)); color: var(--gray); }
+.chord-spoken:empty, .chord-note:empty { display: none; }
+
+/* Its notes: two octaves, white keys three cells wide */
+
+.keyboard {
+  position: relative;
+  display: flex;
+  box-sizing: content-box;
+  width: calc(42 * var(--cw));
+  height: 3em;
+  margin-left: calc(3 * var(--cw));
+  border-right: var(--px) solid var(--black);
+  background: var(--white);
+}
+.key { display: flex; align-items: flex-end; justify-content: center; box-sizing: border-box; }
+.key.white { width: calc(3 * var(--cw)); border-left: var(--px) solid var(--black); }
+.key.black {
+  position: absolute;
+  top: 0;
+  width: calc(2 * var(--cw));
+  height: 2em;
+  border: var(--px) solid var(--black);
+  background: var(--black);
+}
+.key.lit { background: var(--cyan); }
+.key.lit.bass { background: var(--blue); color: var(--white); }  /* a bass note that is not the root */
+
+/* Last 45 seconds: one cell per second, newest at the right */
+
+.heading.split { display: flex; justify-content: space-between; }
+.heading .settled { color: var(--navy); }
+.heading .tentative { color: var(--sky); }
+
+.timeline { width: calc(45 * var(--cw)); margin-left: calc(2 * var(--cw)); }
+.timeline-labels, .timeline-strip { position: relative; height: 1em; overflow: hidden; }
+.timeline-strip { color: var(--blue); }
+.timeline-labels span { position: absolute; color: var(--navy); }
+.timeline-labels .tentative { color: var(--blue); }
+.segment {
+  position: absolute;
+  top: calc(2 * var(--px));
+  bottom: calc(2 * var(--px));
+  box-sizing: border-box;
+  border-left: var(--px) solid var(--gray);
+  background: var(--navy);
+}
+.segment.tentative { background: var(--sky); }
+
+/* Input level: 2 dB per cell, from -56 dB to 0 dB */
+
+.meter { grid-template-columns: calc(13 * var(--cw)) calc(28 * var(--cw)) 1fr; }
+.meter-track { position: relative; background: var(--navy); }
+.meter-fill {
+  height: calc(1em - 6 * var(--px));
+  margin-top: calc(3 * var(--px));
+  /* green to -12 dB, yellow to -4 dB, red above */
+  background: linear-gradient(90deg, var(--green) 78.6%, var(--yellow) 0 92.9%, var(--hot) 0) 0 0 / calc(28 * var(--cw)) 100%;
+}
+.meter-track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(var(--cw) - var(--px)), var(--navy) 0 var(--cw));
+}
+.meter-value { text-align: right; }

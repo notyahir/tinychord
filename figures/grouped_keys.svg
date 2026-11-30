@@ -1,0 +1,61 @@
+<svg width="680" viewBox="0 0 680 296" role="img" xmlns="http://www.w3.org/2000/svg" height="296">
+<title>Attention with grouped keys</title>
+<desc>Sixteen frames of a clip sit in a row at the bottom. Each four neighbouring frames are averaged into one key, giving four keys in the middle row. One frame's query at the top is compared with the four keys only, and the thickness of each line shows the attention weight.</desc>
+<rect width="680" height="296" fill="#FFFFFF" /><line stroke="#EF9F27" stroke-linecap="round" x1="340" y1="78" x2="136" y2="127" stroke-width="1" opacity="0.3" />
+<line stroke="#EF9F27" stroke-linecap="round" x1="340" y1="78" x2="272" y2="127" stroke-width="4" opacity="1" />
+<line stroke="#EF9F27" stroke-linecap="round" x1="340" y1="78" x2="408" y2="127" stroke-width="2.5" opacity="0.7" />
+<line stroke="#EF9F27" stroke-linecap="round" x1="340" y1="78" x2="544" y2="127" stroke-width="1" opacity="0.25" />
+<g>
+<rect x="250" y="40" width="180" height="36" rx="6" stroke-width="0.5" fill="#FAEEDA" stroke="#854F0B" />
+<text x="340" y="58" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#633806">One frame's query</text>
+</g>
+<g>
+<rect x="72" y="130" width="128" height="36" rx="6" stroke-width="0.5" fill="#E1F5EE" stroke="#0F6E56" />
+<text x="136" y="148" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#085041">Key 1</text>
+</g>
+<g>
+<rect x="208" y="130" width="128" height="36" rx="6" stroke-width="0.5" fill="#E1F5EE" stroke="#0F6E56" />
+<text x="272" y="148" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#085041">Key 2</text>
+</g>
+<g>
+<rect x="344" y="130" width="128" height="36" rx="6" stroke-width="0.5" fill="#E1F5EE" stroke="#0F6E56" />
+<text x="408" y="148" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#085041">Key 3</text>
+</g>
+<g>
+<rect x="480" y="130" width="128" height="36" rx="6" stroke-width="0.5" fill="#E1F5EE" stroke="#0F6E56" />
+<text x="544" y="148" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#085041">Key 4</text>
+</g>
+<line x1="85" y1="218" x2="120" y2="169" stroke="#9C9A92" stroke-width="0.5" />
+<line x1="119" y1="218" x2="131" y2="169" stroke="#9C9A92" stroke-width="0.5" />
+<line x1="153" y1="218" x2="141" y2="169" stroke="#9C9A92" stroke-width="0.5" />
+<line x1="187" y1="218" x2="152" y2="169" stroke="#9C9A92" stroke-width="0.5" />
+<line x1="221" y1="218" x2="256" y2="169" stroke="#9C9A92" stroke-width="0.5" />
+<line x1="255" y1="218" x2="267" y2="169" stroke="#9C9A92" stroke-width="0.5" />
+<line x1="289" y1="218" x2="277" y2="169" stroke="#9C9A92" stroke-width="0.5" />
+<line x1="323" y1="218" x2="288" y2="169" stroke="#9C9A92" stroke-width="0.5" />
+<line x1="357" y1="218" x2="392" y2="169" stroke="#9C9A92" stroke-width="0.5" />
+<line x1="391" y1="218" x2="403" y2="169" stroke="#9C9A92" stroke-width="0.5" />
+<line x1="425" y1="218" x2="413" y2="169" stroke="#9C9A92" stroke-width="0.5" />
+<line x1="459" y1="218" x2="424" y2="169" stroke="#9C9A92" stroke-width="0.5" />
+<line x1="493" y1="218" x2="528" y2="169" stroke="#9C9A92" stroke-width="0.5" />
+<line x1="527" y1="218" x2="539" y2="169" stroke="#9C9A92" stroke-width="0.5" />
+<line x1="561" y1="218" x2="549" y2="169" stroke="#9C9A92" stroke-width="0.5" />
+<line x1="595" y1="218" x2="560" y2="169" stroke="#9C9A92" stroke-width="0.5" />
+<rect x="72" y="220" width="26" height="26" rx="4" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="106" y="220" width="26" height="26" rx="4" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="140" y="220" width="26" height="26" rx="4" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="174" y="220" width="26" height="26" rx="4" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="208" y="220" width="26" height="26" rx="4" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="242" y="220" width="26" height="26" rx="4" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="276" y="220" width="26" height="26" rx="4" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="310" y="220" width="26" height="26" rx="4" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="344" y="220" width="26" height="26" rx="4" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="378" y="220" width="26" height="26" rx="4" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="412" y="220" width="26" height="26" rx="4" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="446" y="220" width="26" height="26" rx="4" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="480" y="220" width="26" height="26" rx="4" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="514" y="220" width="26" height="26" rx="4" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="548" y="220" width="26" height="26" rx="4" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="582" y="220" width="26" height="26" rx="4" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<text x="340" y="272" text-anchor="middle" font-family="-apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#5F5E5A">16 frames of the clip. Each key is the average of 4 neighbours. Line thickness is the attention weight.</text>
+</svg>

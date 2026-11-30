@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TinyChord</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=Source+Sans+3:wght@400;600&display=swap">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="themes.css">
+<script src="themes.js"></script>
+</head>
+<body>
+<header class="bar">
+  <p class="brand">TinyChord</p>
+  <nav class="tabs" aria-label="View">
+    <button type="button" data-view="live" class="on">Live</button>
+    <button type="button" data-view="recording">Recording</button>
+  </nav>
+  <p class="device" id="device"><span class="lamp"></span><span id="device-text">Looking for the Daisy</span></p>
+  <label class="look">Look <select id="theme" title="How the page looks. The choice is remembered on this computer."></select></label>
+  <button type="button" class="quiet" id="figure" title="Hide the controls, for a picture of the result (F)">Figure view</button></header>
+
+<main>
+<!-- Live: the chord now, the input's level, and the session as a strip of chords -->
+<section id="live" class="view">
+  <div class="controls">
+    <div class="field">
+      <p class="label">Source</p>
+      <div class="seg" id="source">
+        <button type="button" data-value="daisy" class="on">Daisy, line input</button>
+        <button type="button" data-value="laptop">This laptop</button>
+      </div>
+    </div>
+    <div class="field" id="input-field" hidden>
+      <p class="label">Sound input</p>
+      <select id="input"></select>
+    </div>
+    <div class="field">
+      <p class="label">Window</p>
+      <div class="seg" id="window">
+        <button type="button" data-value="5" class="on">5 s</button>
+        <button type="button" data-value="10">10 s</button>
+        <button type="button" data-value="20">20 s</button>
+      </div>
+    </div>
+    <button type="button" class="primary" id="go">Start</button>
+    <p class="hint" id="live-hint"></p>
+  </div>
+
+  <div class="now-row">
+    <div class="now">
+      <p class="label">Chord now</p>
+      <p class="lights" id="live-lights"></p>
+      <p class="chord" id="live-chord"><span class="idle">Not listening</span></p>
+      <p class="spelled" id="live-spelled">&nbsp;</p>
+    </div>
+    <div class="keys-box">
+      <p class="label">Its notes</p>
+      <div id="live-keys"></div>
+    </div>
+  </div>
+
+  <div class="meter-row">
+    <p class="label">Input level</p>
+    <div class="meter"><div class="meter-fill" id="level"></div><div class="meter-ticks" id="level-ticks"></div></div>
+    <p class="meter-value" id="level-text">&nbsp;</p>
+  </div>
+
+  <figure class="figure">
+    <div class="strip-box">
+      <div class="strip" id="live-strip"></div>
+      <div class="axis" id="live-axis"></div>
+    </div>
+    <figcaption id="live-caption">The last 45 seconds. Solid boxes are settled; lighter ones are inside the newest window and may still change.</figcaption>
+  </figure>
+
+  <p class="message" id="live-note"></p>
+  <table class="facts" id="live-facts"></table>
+  <div class="after" id="live-after" hidden>
+    <button type="button" id="keep">Keep this session as a recording</button>
+    <button type="button" id="live-lab">Download its chords (.lab)</button>
+  </div>
+</section>
+
+<!-- Recording: a file's chords under its waveform, with the board's answer and a reference's beside them -->
+<section id="recording" class="view" hidden>
+  <aside class="library">
+    <div class="drop" id="drop">
+      <p class="drop-title">Drop an audio file here</p>
+      <p class="drop-text">or <button type="button" class="link" id="choose">choose a file</button>. WAV, FLAC, MP3 and M4A are read.</p>
+      <input type="file" id="file" accept="audio/*,.wav,.flac,.mp3,.m4a,.ogg,.aiff,.aif" hidden>
+    </div>
+    <label class="check"><input type="checkbox" id="use-board" checked> Also run it on the Daisy</label>
+    <label class="check"><input type="checkbox" id="use-shifts"> Average three transpositions (slower)</label>
+    <label class="check"><input type="checkbox" id="use-reference"> Score against a reference (.lab)</label>
+    <input type="file" id="reference" accept=".lab,.txt" hidden>
+    <p class="hint" id="reference-name"></p>
+    <h2>Recordings</h2>
+    <ul class="list" id="list"></ul>
+  </aside>
+
+  <div class="work">
+    <div class="empty" id="empty">
+      <p class="empty-title" id="empty-title">No recording open</p>
+      <p>Drop an audio file on the left. Its chords are worked out by the board&rsquo;s code on this laptop and, if the Daisy is plugged in, on the Daisy itself, and the two answers are compared frame by frame.</p>
+    </div>
+
+    <div id="result" hidden>
+      <div class="title-row">
+        <h1 id="rec-name"></h1>
+        <p class="sub" id="rec-sub"></p>
+      </div>
+      <div class="progress" id="progress" hidden><p id="stage"></p><div class="progress-bar"><div id="progress-fill"></div></div></div>
+
+      <div class="now-row">
+        <div class="now">
+          <p class="label">Chord at the playhead</p>
+          <p class="lights" id="rec-lights"></p>
+          <p class="chord" id="rec-chord">&nbsp;</p>
+          <p class="spelled" id="rec-spelled">&nbsp;</p>
+        </div>
+        <div class="keys-box">
+          <p class="label">Its notes</p>
+          <div id="rec-keys"></div>
+        </div>
+      </div>
+
+      <div class="transport">
+        <button type="button" class="primary" id="play">Play</button>
+        <p class="time" id="time">0:00.0 / 0:00.0</p>
+        <div class="field inline"><p class="label">Zoom</p>
+          <div class="seg" id="zoom">
+            <button type="button" data-value="whole">Whole</button>
+            <button type="button" data-value="12">12</button>
+            <button type="button" data-value="30" class="on">30</button>
+            <button type="button" data-value="60">60 px/s</button>
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" id="follow" checked> Follow the playhead</label>
+        <a class="button" id="download" href="#">Download chords (.lab)</a>
+        <button type="button" class="quiet" id="delete">Remove</button>
+      </div>
+
+      <figure class="figure">
+        <div class="lanes">
+          <div class="names" id="names"></div>
+          <div class="scroller" id="scroller"><div class="track" id="track"></div></div>
+        </div>
+        <figcaption id="rec-caption"></figcaption>
+      </figure>
+
+      <div class="tables">
+        <div>
+          <h2>Measured</h2>
+          <table class="facts" id="rec-facts"></table>
+        </div>
+        <div id="scores-box" hidden>
+          <h2>Against the reference</h2>
+          <table class="grid" id="scores"></table>
+          <p class="hint">Percent of the time each rule judges, from the thesis project&rsquo;s scorer.</p>
+        </div>
+      </div>
+
+      <h2>Chords</h2>
+      <div class="chordlist"><table class="grid" id="chordlist"></table></div>
+      <audio id="audio" preload="auto"></audio>
+    </div>
+  </div>
+</section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

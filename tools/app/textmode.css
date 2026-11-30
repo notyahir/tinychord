@@ -1,0 +1,155 @@
+/* An 80 x 25 character grid, and the parts of a setup-utility screen drawn on it.
+   Everything is sized in cells (--cw wide) and rows (1em tall), so it scales as one piece. */
+
+:root {
+  --cw: 0.5625em;   /* one cell: 9 of the font's 16 pixels */
+  --px: 0.0625em;   /* one font pixel */
+
+  --navy: #00006a;
+  --blue: #0000aa;
+  --sky: #5555ff;
+  --gray: #aaaaaa;
+  --white: #ffffff;
+  --black: #000000;
+  --cyan: #00aaaa;
+  --red: #aa0000;
+
+  --font: "DOS VGA", "Perfect DOS VGA 437", "Lucida Console", "Courier New", monospace;
+}
+
+html, body { height: 100%; margin: 0; }
+h2, p, dl, dt, dd { margin: 0; font: inherit; }
+button { all: unset; }
+
+body {
+  overflow: hidden;
+  background: var(--black);
+  color-scheme: dark;
+}
+
+/* The largest 4:3 rectangle that fits the window, in its middle. Its place is worked out from the window's
+   own width and height, so that it does not depend on how a browser centres a box whose size it has yet to
+   find. */
+.screen {
+  --wide: min(100vw, 133.333vh);
+  position: fixed;
+  left: calc((100vw - var(--wide)) / 2);
+  top: calc((100vh - 0.75 * var(--wide)) / 2);
+  width: var(--wide);
+  height: calc(0.75 * var(--wide));
+  overflow: hidden;
+}
+
+.textmode {
+  /* 80 cells of 9/16 em make 45 em, so this font size fills the width exactly. */
+  font-family: var(--font);
+  font-size: calc(var(--wide) / 45);
+  line-height: 1;
+  font-synthesis: none;
+  width: 45em;
+  height: 25em;
+  /* VGA text is 720 x 400 pixels shown on a 4:3 tube: 25 em tall, stretched to 33.75 em. */
+  transform: scaleY(1.35);
+  transform-origin: 0 0;
+
+  display: grid;
+  grid-template-columns: repeat(80, var(--cw));
+  grid-template-rows: repeat(25, 1em);
+  background: var(--navy);
+  color: var(--black);
+  white-space: nowrap;
+  user-select: none;
+  cursor: default;
+}
+.textmode button { cursor: pointer; }
+
+/* Bars */
+
+.titlebar { grid-area: 1 / 1 / 2 / -1; text-align: center; color: var(--white); }
+.statusbar { grid-area: 25 / 1 / 26 / -1; text-align: center; color: var(--white); white-space: pre; }
+
+.menubar {
+  grid-area: 2 / 1 / 3 / -1;
+  display: flex;
+  gap: calc(2 * var(--cw));
+  padding-left: var(--cw);
+  background: var(--blue);
+  color: var(--gray);
+}
+.tab { padding: 0 var(--cw); }
+.tab[aria-selected="true"] { background: var(--gray); color: var(--blue); }
+
+/* Panel: content on the left, help and keys on the right */
+
+.panel {
+  grid-area: 3 / 1 / 25 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-template-rows: subgrid;
+  background: var(--gray);
+}
+/* Frame lines start at the middle of their cell, where box-drawing characters put them. */
+.panel::before {
+  content: "";
+  grid-area: 1 / 1 / -1 / -1;
+  margin: 0.5em calc(var(--cw) / 2);
+  border: var(--px) solid var(--blue);
+  pointer-events: none;
+}
+.panel::after {
+  content: "";
+  grid-area: 1 / 53 / -1 / 54;
+  margin: 0.5em 0 0.5em calc(var(--cw) / 2);
+  border-left: var(--px) solid var(--navy);
+}
+.pane { grid-area: 2 / 3 / -2 / 52; white-space: pre; }
+.side {
+  grid-area: 2 / 55 / -2 / 79;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.help { white-space: normal; overflow-wrap: anywhere; }
+.notice { height: 3em; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }  /* three lines in the pane for a sentence that changes */
+.keys > div { display: grid; grid-template-columns: calc(6 * var(--cw)) 1fr; }
+
+/* Rows of a screen */
+
+.heading { color: var(--navy); }
+.blank { height: 1em; }
+.rule { height: 1em; }
+.rule::before { content: ""; display: block; height: 0.5em; border-bottom: var(--px) solid var(--navy); }
+
+.row { display: grid; grid-template-columns: calc(var(--label, 13) * var(--cw)) 1fr; }
+.row.info { --label: 11; }
+.row.wide { grid-template-columns: 1fr auto; }
+button.row { color: var(--blue); width: 100%; }  /* a button is as wide as its words unless told: the whole row is the item */
+button.row.selected { color: var(--white); }
+
+/* Boxes that sit on top of the grid: option lists, confirmations, errors */
+
+.box { position: relative; }
+.box::before {
+  content: "";
+  position: absolute;
+  inset: 0.5em calc(var(--cw) / 2);
+  border: var(--px) solid currentColor;
+  pointer-events: none;
+}
+.box-title { position: absolute; top: 0; padding: 0 var(--cw); background: inherit; }
+
+.popup {
+  z-index: 1;
+  padding: 1em calc(2 * var(--cw));
+  background: var(--blue);
+  color: var(--white);
+  box-shadow: calc(2 * var(--cw)) 1em 0 rgb(0 0 0 / 0.55);
+  white-space: pre;
+}
+.popup.error { background: var(--red); }
+.popup .box-title { left: 50%; transform: translateX(-50%); }
+
+.option { display: block; padding: 0 var(--cw); }
+.buttons { display: flex; justify-content: center; gap: calc(3 * var(--cw)); }
+.option.selected, .buttons .selected { background: var(--gray); color: var(--blue); }
+.popup.error .selected { color: var(--red); }

@@ -1,0 +1,54 @@
+<svg width="680" viewBox="0 0 680 326" role="img" xmlns="http://www.w3.org/2000/svg" height="326">
+<title>Folding a 31-tap filter for a model that reads every fourth frame</title>
+<desc>Top row: the filter as released, 31 taps one frame apart. Bottom row: the folded filter, 9 taps four frames apart, covering the same stretch of time. Lines show one new tap being made from the seven old taps within four frames of it, the nearest counting most.</desc>
+<rect width="680" height="326" fill="#FFFFFF" /><text x="340" y="40" text-anchor="middle" font-family="-apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#5F5E5A">As released: 31 taps, one frame apart</text>
+<rect x="66" y="118.5" width="8" height="1.5" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="84" y="118.5" width="8" height="1.5" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="102" y="118" width="8" height="2" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="120" y="116.8" width="8" height="3.2" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="138" y="114.9" width="8" height="5.1" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="156" y="112.2" width="8" height="7.8" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="174" y="108.5" width="8" height="11.5" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="192" y="103.8" width="8" height="16.2" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="210" y="97.9" width="8" height="22.1" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="228" y="91.2" width="8" height="28.8" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="246" y="84" width="8" height="36" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="264" y="76.7" width="8" height="43.3" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="282" y="70.1" width="8" height="49.9" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="300" y="64.7" width="8" height="55.3" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="318" y="61.2" width="8" height="58.8" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="336" y="60" width="8" height="60" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="354" y="61.2" width="8" height="58.8" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="372" y="64.7" width="8" height="55.3" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="390" y="70.1" width="8" height="49.9" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="408" y="76.7" width="8" height="43.3" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="426" y="84" width="8" height="36" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="444" y="91.2" width="8" height="28.8" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="462" y="97.9" width="8" height="22.1" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="480" y="103.8" width="8" height="16.2" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="498" y="108.5" width="8" height="11.5" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="516" y="112.2" width="8" height="7.8" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="534" y="114.9" width="8" height="5.1" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="552" y="116.8" width="8" height="3.2" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="570" y="118" width="8" height="2" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="588" y="118.5" width="8" height="1.5" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<rect x="606" y="118.5" width="8" height="1.5" rx="1" stroke-width="0.5" fill="#F1EFE8" stroke="#5F5E5A" />
+<line stroke="#EF9F27" stroke-linecap="round" x1="358" y1="124" x2="408" y2="212" stroke-width="0.8" opacity="0.5" />
+<line stroke="#EF9F27" stroke-linecap="round" x1="376" y1="124" x2="409" y2="212" stroke-width="1.5" opacity="0.7" />
+<line stroke="#EF9F27" stroke-linecap="round" x1="394" y1="124" x2="411" y2="212" stroke-width="2.2" opacity="0.85" />
+<line stroke="#EF9F27" stroke-linecap="round" x1="412" y1="124" x2="412" y2="212" stroke-width="3" opacity="1" />
+<line stroke="#EF9F27" stroke-linecap="round" x1="430" y1="124" x2="413" y2="212" stroke-width="2.2" opacity="0.85" />
+<line stroke="#EF9F27" stroke-linecap="round" x1="448" y1="124" x2="415" y2="212" stroke-width="1.5" opacity="0.7" />
+<line stroke="#EF9F27" stroke-linecap="round" x1="466" y1="124" x2="416" y2="212" stroke-width="0.8" opacity="0.5" />
+<rect x="46" y="258" width="12" height="2" rx="1" stroke-width="0.5" fill="#E1F5EE" stroke="#0F6E56" />
+<rect x="118" y="256.8" width="12" height="3.2" rx="1" stroke-width="0.5" fill="#E1F5EE" stroke="#0F6E56" />
+<rect x="190" y="243.8" width="12" height="16.2" rx="1" stroke-width="0.5" fill="#E1F5EE" stroke="#0F6E56" />
+<rect x="262" y="216.7" width="12" height="43.3" rx="1" stroke-width="0.5" fill="#E1F5EE" stroke="#0F6E56" />
+<rect x="334" y="200" width="12" height="60" rx="1" stroke-width="0.5" fill="#E1F5EE" stroke="#0F6E56" />
+<rect x="406" y="216.7" width="12" height="43.3" rx="1" stroke-width="0.5" fill="#E1F5EE" stroke="#0F6E56" />
+<rect x="478" y="243.8" width="12" height="16.2" rx="1" stroke-width="0.5" fill="#E1F5EE" stroke="#0F6E56" />
+<rect x="550" y="256.8" width="12" height="3.2" rx="1" stroke-width="0.5" fill="#E1F5EE" stroke="#0F6E56" />
+<rect x="622" y="258" width="12" height="2" rx="1" stroke-width="0.5" fill="#E1F5EE" stroke="#0F6E56" />
+<text x="340" y="284" text-anchor="middle" font-family="-apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#5F5E5A">Folded: 9 taps, four frames apart, the same stretch of time</text>
+<text x="340" y="304" text-anchor="middle" font-family="-apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#5F5E5A">Each new tap is the sum of the old taps within four frames, the nearest counting most</text>
+</svg>

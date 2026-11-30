@@ -1,0 +1,19 @@
+"""Where this machine keeps what TinyChord reads but does not hold.
+
+Two folders and one file, each looked for beside this repository unless a variable names another place:
+  TINYCHORD_THESIS     audio_chord_recognition: the scorer, and the audio and labels of JSIR and iReal
+  TINYCHORD_RELEASED   ChordFormer as released: its five trained models and its source
+  TINYCHORD_TEST_CLIP  a few seconds of audio that tools/export_model.py puts in every model file as its test clip
+None is ever written to.
+"""
+import os
+from pathlib import Path
+
+# The folder whose models/ and eval/ a tool uses is the one it was started from. absolute() does not follow a
+# link, so a second folder that reaches these tools through links keeps its own models and results.
+REPO = Path(__file__).absolute().parent.parent
+BESIDE = Path(__file__).resolve().parent.parent.parent
+THESIS = Path(os.environ.get("TINYCHORD_THESIS", BESIDE / "audio_chord_recognition"))
+RELEASED = Path(os.environ.get("TINYCHORD_RELEASED", BESIDE / "harmony_analysis/ai_experiments/ireal_validation/models"))
+SOURCE = RELEASED / "runtime_src/chordformer"
+TEST_CLIP = Path(os.environ.get("TINYCHORD_TEST_CLIP", RELEASED.parent / "runs/medium_jazz_1_full_first4_v1/input_excerpt.wav"))
