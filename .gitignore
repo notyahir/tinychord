@@ -17,7 +17,3 @@ eval/board_whole/
 eval/own/
 # A link into the work folder, which is not part of this repository.
 /bench
-# What guide/build.py makes on the way to the PDF.
-guide/how_tinychord_works.tex
-guide/how_tinychord_works.html
-guide/figures/
