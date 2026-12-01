@@ -55,9 +55,9 @@ TinyChord-256KB-5s is the 0.17 MB model with its floats stored in 32 bits (0.23 
 
 **Every model we tested.** We made 106 models on the way. The figure shows the 65 that were scored at the setting the board uses: 80-second clips, on two held-out sets and not on JSIR. All but one were timed on the board, and all gave the laptop's chords on every frame. The numbers are in [`eval/results/models_scored.csv`](eval/results/models_scored.csv).
 
-![Size against accuracy for 65 models](docs/figures/models_scored.svg)
+![Every model tested: size against accuracy on the left, board time against accuracy on the right](docs/figures/models.svg)
 
-![Board time against accuracy for 64 models](docs/figures/models_timed.svg)
+The line is the best score of any model that small (left) or that fast (right), and the shaded band is within 1 point of it. TinyChord-0.17MB is on both lines. TinyChord-0.68MB is on the size line and 0.03 below the time line. TinyChord-6.4MB is 0.9 below both: on these two sets, a 1.4 MB low-rank model scores higher and runs faster. On JSIR, TinyChord-6.4MB scores higher than TinyChord-0.68MB (48.4 and 47.0).
 
 ## How the system works
 
