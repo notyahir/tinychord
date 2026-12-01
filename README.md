@@ -17,7 +17,7 @@ Our goal was to explore whether chord recognition models that are mainly built f
 | | The Daisy Pod has | TinyChord-6.4MB-80s uses | TinyChord-256KB-5s uses |
 |---|---|---|---|
 | Processor | One Arm Cortex-M7 core at 480 MHz (STM32H750). No GPU, no neural network accelerator | The same | The same |
-| Memory on the chip | ~1 MB in pieces, largest 512 KB | 126 KB and 33 KB stack | **254 KB, everything it computes with** |
+| Memory on the chip | ~1 MB in pieces, largest 512 KB | 358 KB set aside, of which an 80-second clip uses 177 KB (37 KB of both is the stack) | **254 KB, everything it computes with** |
 | Memory beside the chip (SDRAM) | 64 MB, slower | 17.6 MB for 80-second clip: the model, sound, & spectrogram | 215 KB: one 5-second sound |
 | Flash beside the chip | 8 MB | Holds the program and the 6.4 MB model, which is copied to SDRAM at startup | Holds the program and the 0.23 MB model, which is read in place |
 | Flash inside the chip | 128 KB | The bootloader | The bootloader |
@@ -30,7 +30,7 @@ The model is [ChordFormer](https://arxiv.org/abs/2502.11840), a chord recognitio
 
 As released, the network took 2.10 seconds of board time for each second of sound. It was given the music in 20-second clips with the spectrogram already computed, another constraint of the board. A laptop running the model can process the whole recording and spectrogram at once.
 
-We call our system real time if it processes one second of audio in less than a second which is pretty flexible. Beyond that, we want the delay to be as close as possible to one spectrogram frame, 23 ms, since that is how often the system receives a new snippet of audio. As tested live, with the 6.4 MB model, the board computes a whole 5-second window at a time, which takes 1.6 seconds, and chords appear 1.6 to 3.2 seconds after the sound. TinyChord-256KB-5s computes a 5-second window in 0.30 seconds, so it should bring that down to 0.3 to 0.6 seconds. This is an estimate: its live mode is not built yet.
+We call our system real time if it processes one second of audio in less than a second which is pretty flexible. Beyond that, we want the delay to be as close as possible to one spectrogram frame, 23 ms, since that is how often the system receives a new snippet of audio. As tested live, with the 6.4 MB model, the board computes a whole 5-second window at a time, which takes 1.6 seconds, and chords appear 1.6 to 3.2 seconds after the sound. We built a live mode for TinyChord-256KB-5s. It computes a 5-second window in 0.33 seconds while it records (measured on the board), so chords should appear 0.3 to 0.7 seconds after the sound. That delay is worked out from the window time and has not been measured with sound.
 
 **Evaluation.** We test on JSIR, a [public dataset](https://arxiv.org/abs/2610.15356) of jazz standards where the chords of each recording were written out by a jazz musician. It has 267 recordings, 25.6 hours, which its authors report as 3.7 times the audio of JAAH, the closest existing dataset. We use 210 of them, 20 hours. We chose jazz because its chords are more complex and more focused on harmonic relationships than in most genres, so it shows how performance changes with the complexity of the chord. Nothing was trained on JSIR.
 
@@ -44,12 +44,20 @@ We report two scores, both the percentage of time that the answer is right.
 | ChordFormer as released, 20-second clips | 2.10 s, network only | 45.3 | 32.4 |
 | **TinyChord-6.4MB-80s** | **0.37 s, sound to chord names** | **48.4** | **36.9** |
 | TinyChord-0.68MB-80s | 0.19 s | 47.0 | 36.1 |
-| TinyChord-0.17MB-80s | not timed | 40.7 | 28.0 |
-| TinyChord-256KB-5s | 0.06 s | not scored | not scored |
+| TinyChord-0.17MB-80s | 0.11 s | 40.7 | 28.0 |
+| TinyChord-6.4MB-5s | 0.32 s (live, 1.6 s for a window) | 44.2 | 28.9 |
+| TinyChord-0.68MB-5s | not timed | 43.4 | 30.7 |
+| TinyChord-256KB-5s | 0.06 s | 38.4 | 24.9 |
 | *Laptop: one copy of ChordFormer, whole recordings* | | *49.5* | *38.4* |
 | *Laptop: five copies averaged, whole recordings* | | *52.2* | *41.0* |
 
-TinyChord-256KB-5s is the 0.17 MB model with its floats stored in 32 bits (0.23 MB). It has not been scored on JSIR, so TinyChord-0.17MB-80s is the closest measurement. On held-out data, a model of this kind loses another 2.6 to 4.4 points of the first score when it hears 5 seconds and not 80.
+TinyChord-256KB-5s is the 0.17 MB model with its floats stored in 32 bits (0.23 MB). At 5-second clips it scores below ChordFormer as released on 20-second clips. Five seconds instead of eighty costs the 6.4 MB model 4.2 points of the first score and 8.1 of the second.
+
+**Every model we tested.** We made 106 models on the way. The figure shows the 65 that were scored at the setting the board uses: 80-second clips, on two held-out sets and not on JSIR. All but one were timed on the board, and all gave the laptop's chords on every frame. The numbers are in [`eval/results/models_scored.csv`](eval/results/models_scored.csv).
+
+![Size against accuracy for 65 models](docs/figures/models_scored.svg)
+
+![Board time against accuracy for 64 models](docs/figures/models_timed.svg)
 
 ## How the system works
 
@@ -71,9 +79,9 @@ TinyChord-256KB-5s is the 0.17 MB model with its floats stored in 32 bits (0.23 
 | Change | Details | Effect |
 |---|---|---|
 | **Spectrogram** | | |
-| One octave at a time | The sound is halved in rate seven times by a 95-tap filter. Each octave takes a 512-point FFT of its own copy, the top one and a half octaves a 1,024-point one | 9,472 butterflies a frame against 245,760 for one 65,536-point FFT, about 13 times less arithmetic with the filters (counted) |
+| One octave at a time | The sound is halved in rate seven times by a 95-tap filter. Each octave takes a 512-point FFT of its own copy, the top one and a half octaves a 1,024-point one | 9,472 butterflies a frame against 245,760 for one 65,536-point FFT. On the board one such FFT takes 194 ms, and our whole front end 1.7 ms a frame |
 | Real-input FFT | *n* real samples as *n*/2 complex ones | Half the FFT work |
-| Streaming | One sample at a time. Frames are computed as they fill, and only the spectrogram is kept | 0.074 s for a second of sound, the whole front end |
+| Streaming | One sample at a time. Frames are computed as they fill, and only the spectrogram is kept | 0.072 s for a second of sound, the whole front end |
 | Mask indexing | Ring buffers indexed with masks and shifts | Front end 7% faster |
 | Only the frames read | One frame in four. In TinyChord-256KB-5s | 0.074 to 0.033 s, and a few chords change |
 | **Multiplies** | | |
@@ -82,7 +90,7 @@ TinyChord-256KB-5s is the 0.17 MB model with its floats stored in 32 bits (0.23 
 | SMLAD | Two 16-bit products in one instruction | 3.7 cycles per multiply against 5.7 with float inputs (one layer) |
 | Four frames per pass | Each weight is read once for four frames | 24.6 to 15.9 s on a 7.9 s clip (early version) |
 | Weights in SDRAM | Copied from flash at startup | 133 against 62 million multiplies a second (early version) |
-| One frame in four | Filters of 31 taps folded to 9 | A quarter of the work, -0.5 ± 0.1 |
+| One frame in four | Filters of 31 taps folded onto 9 of them. After training the other 22 hold 0.1% of the energy or less | A quarter of the work, -0.5 ± 0.1 |
 | **Attention** | | |
 | Shared keys | Keys and values averaged over 8 neighbouring frames | With 80-second clips for 20-second: 2.10 to 1.59 s, 45.3 / 32.4 to 47.8 / 35.3 |
 | On-chip scratch | One head's keys and values kept in on-chip memory | Attention 14.0 to 9.0 s on a 7.9 s clip (early version) |
@@ -100,7 +108,7 @@ TinyChord-256KB-5s is the 0.17 MB model with its floats stored in 32 bits (0.23 
 | Attention in patches | 16 frames at a time | Included above |
 | Straight into the decoder | Scores are not stored, and back pointers take 9 bits | 18 KB of back pointers against 33 |
 | **Same bits everywhere** | | |
-| Own math | `exp`, `log` and a radix-2 FFT written by us, and no merged multiply-adds | The board and the laptop compute the same bits. We did not use libDaisy's FFT (CMSIS-DSP) and did not measure ours against it |
+| Own math | `exp`, `log` and a radix-2 FFT written by us, and no merged multiply-adds | The board and the laptop compute the same bits. libDaisy's FFT (CMSIS-DSP) is about twice as fast as ours: 512 real points take 19,200 cycles against 39,000, and 1,024 take 39,200 with its tables in RAM against 82,700. We keep ours for the matching bits |
 
 **Tried and not kept:** 2-bit weights (-12.1 ± 3.9 points on held-out charts against 4 bits), linear attention (farther from the five copies' answers, and attention was already under 1% of the time on the small chip), no attention in the first two blocks (8% faster, about a point lower), computing the halving filters four at a time (no faster).
 
@@ -120,10 +128,11 @@ The chord recognizer is in `firmware/common/`. It is compiled twice, for the boa
 | [`tools/laptop/`](tools/laptop/) | Runs the board's code on a laptop | `run_clips.cpp` |
 | [`tools/score/`](tools/score/) | Measures accuracy on a dataset | `evaluate.py` |
 | [`tools/app/`](tools/app/) | The app that `./chords` opens | `server.py` |
-| [`eval/results/`](eval/results/) | The results files behind the scores and the timings | `frontier.csv` |
+| [`eval/results/`](eval/results/) | The results files behind the scores and the timings | `frontier.csv`, `models_scored.csv` |
+| [`models/`](models/) | Model files, which are not in git | `README.md` |
 | [`docs/`](docs/) | Documents, and [how to set up](docs/setup.md) | [Read more](#read-more) |
 
-`tools/flash.sh` puts a program and a model on the board, and `tools/README.md` lists every file in `tools/`. `chords` is the command that opens the app. Model files are not in the repository, because ChordFormer's weights came without permission to pass them on.
+`tools/flash.sh` puts a program and a model on the board, and `tools/README.md` lists every file in `tools/`. `chords` is the command that opens the app. Each folder in `firmware/` and `tools/` has a README that says what its files do. Model files are not in the repository, because ChordFormer's weights came without permission to pass them on. [`models/README.md`](models/README.md) lists them and how to read their names.
 
 ![The same code is compiled for the board and the laptop, and both read one model file](docs/figures/repo_map.svg)
 
