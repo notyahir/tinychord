@@ -55,9 +55,11 @@ TinyChord-256KB-5s is the 0.17 MB model with its floats stored in 32 bits (0.23 
 
 **Every model we tested.** We made 106 models on the way. The figure shows the 65 that were scored at the setting the board uses: 80-second clips, on two held-out sets and not on JSIR. All but one were timed on the board, and all gave the laptop's chords on every frame. The numbers are in [`eval/results/models_scored.csv`](eval/results/models_scored.csv).
 
-![Every model tested: size against accuracy on the left, board time against accuracy on the right](docs/figures/models.svg)
+![Accuracy against size, and accuracy against time on the board, for every model tested](docs/figures/models.svg)
 
-The line is the best score of any model that small (left) or that fast (right), and the shaded band is within 1 point of it. TinyChord-0.17MB is on both lines. TinyChord-0.68MB is on the size line and 0.03 below the time line. TinyChord-6.4MB is 0.9 below both: on these two sets, a 1.4 MB low-rank model scores higher and runs faster. On JSIR, TinyChord-6.4MB scores higher than TinyChord-0.68MB (48.4 and 47.0).
+*Accuracy of every model against (a) the size of its weights and (b) its time on the board. The Pareto front is the best accuracy of any model that small, or that fast. Accuracy is the mean of two held-out sets (20 iReal tunes, and 60 takes by GuitarSet players 4 and 5), measured on a laptop with the board's code. Pruned models include those that also have low rank. Three models (74.6%, 73.4% and 67.2%) are below the plot, and one model in (a) was not timed.*
+
+TinyChord-0.17MB and TinyChord-0.68MB are on the Pareto front in (a), and within 0.04 points of it in (b). TinyChord-6.4MB is 0.9 points below it, with a standard error of 0.6, so these sets do not show that it is worse than the best model, a 1.4 MB low-rank one. On JSIR, TinyChord-6.4MB scores higher than TinyChord-0.68MB (48.4 and 47.0).
 
 ## How the system works
 
