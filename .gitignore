@@ -3,7 +3,8 @@
 # for reuse, chord files and recordings from runs, and builds.
 data/
 labels/
-models/
+models/*
+!models/README.md
 eval/cache/
 eval/predictions/
 eval/board_check/
