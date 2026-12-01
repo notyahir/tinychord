@@ -39,19 +39,19 @@ We report two scores, both the percentage of time that the answer is right.
 1. **Root and major or minor.** The root and the third have to be right. This is the foundation of each frame we evaluate.
 2. **Seventh chords.** The root, third, fifth and seventh all have to be right, judged where the annotation has a seventh chord or no chord. This tells us how well the model hears more complex chords. It is the harder test, because the seventh can be masked by the overtones of the other notes.
 
-| Model | Weights | Size | Memory for a clip | Board time for 1 s of sound | Root and major/minor | Seventh chords |
+| Model | Weights | Size | Memory one clip needs | Board time for 1 s of sound | Root and major/minor | Seventh chords |
 |---|---|---|---|---|---|---|
 | ChordFormer as released, 20-second clips | 6.05 million, 8-bit | 6.4 MB (24.5 MB as floats) | not measured | 2.10 s, network only | 45.3 | 32.4 |
-| **TinyChord-6.4MB-80s** | 6.05 million, 8-bit | **6.4 MB** | **17.6 MB** | **0.37 s, sound to chord names** | **48.4** | **36.9** |
-| TinyChord-0.68MB-80s | 1.03 million, 4-bit | 0.68 MB | 12.2 MB | 0.19 s | 47.0 | 36.1 |
-| TinyChord-0.17MB-80s | 0.27 million, 3-bit | 0.17 MB | 11.5 MB | 0.11 s | 40.7 | 28.0 |
+| **TinyChord-6.4MB-80s** | 6.05 million, 8-bit | **6.4 MB** | **17.6 MB beside the chip, 177 KB on it** | **0.37 s, sound to chord names** | **48.4** | **36.9** |
+| TinyChord-0.68MB-80s | 1.03 million, 4-bit | 0.68 MB | 12.2 MB beside the chip | 0.19 s | 47.0 | 36.1 |
+| TinyChord-0.17MB-80s | 0.27 million, 3-bit | 0.17 MB | 11.5 MB beside the chip | 0.11 s | 40.7 | 28.0 |
 | TinyChord-6.4MB-5s | 6.05 million, 8-bit | 6.4 MB | not measured | 0.32 s (live, 1.6 s for a window) | 44.2 | 28.9 |
 | TinyChord-0.68MB-5s | 1.03 million, 4-bit | 0.68 MB | not measured | not timed | 43.4 | 30.7 |
-| TinyChord-256KB-5s | 0.27 million, 3-bit | 0.23 MB | 254 KB on the chip, 215 KB beside it | 0.06 s | 38.4 | 24.9 |
+| TinyChord-256KB-5s | 0.27 million, 3-bit | 0.23 MB | 254 KB on the chip, 215 KB of sound beside it | 0.06 s | 38.4 | 24.9 |
 | *Laptop: one copy of ChordFormer, whole recordings* | *6.05 million, floats* | *24.5 MB* | | | *49.5* | *38.4* |
 | *Laptop: five copies averaged, whole recordings* | *5 × 6.05 million, floats* | *123 MB* | | | *52.2* | *41.0* |
 
-**Size.** Weights counts the numbers in the big matrices, nearly all of the network. Size is the network as the model file stores it: those weights, and the scales, norms and filters beside them. The file on the board is 0.17 MB larger, because it also holds the 301 chords and a test clip. ChordFormer's weights are 24.5 MB as 32-bit floats, so TinyChord-0.68MB is 36 times smaller and TinyChord-0.17MB 140 times smaller. Memory is what one clip needs beside the chip (the SDRAM), measured on the board on one 80-second clip. The network's working memory and the clip's sound and spectrogram take 11.2 MB of it whatever the model, so a smaller model saves less memory than it saves file.
+**Size.** Weights counts the numbers in the big matrices, nearly all of the network. Size is the network as the model file stores it: those weights, and the scales, norms and filters beside them. The file on the board is 0.17 MB larger, because it also holds the 301 chords and a test clip. ChordFormer's weights are 24.5 MB as 32-bit floats, so TinyChord-0.68MB is 36 times smaller and TinyChord-0.17MB 140 times smaller. The memory is measured on the board: one 80-second clip for the 80-second versions. Of that, the network's working memory and the clip's sound and spectrogram take 11.2 MB beside the chip whatever the model, so a smaller model saves less memory than it saves file. TinyChord-256KB-5s is a separate program. It works on 5 seconds at a time, and all its working memory is in the 254 KB on the chip. Only the sound it listens to is kept beside it.
 
 TinyChord-256KB-5s is the 0.17 MB model with its floats stored in 32 bits (0.23 MB). At 5-second clips it scores below ChordFormer as released on 20-second clips. Five seconds instead of eighty costs the 6.4 MB model 4.2 points of the first score and 8.1 of the second.
 
