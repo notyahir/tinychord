@@ -9,11 +9,11 @@
 //             [log-probabilities out]
 //
 // The features file holds all 288 bins of every frame, as the front end gives them. A model made for a
-// slower frame rate (tools/make_models/prune.py --every) says so in its data file: the network then reads every N-th
+// slower frame rate (tools/make_models/prune.py --every) says so in its model file: the network then reads every N-th
 // frame of each clip, and each of its answers stands for N frames.
 //   margin frames   the network also sees that many frames before and after each clip, and only the
 //                   clip's own scores are kept
-//   pool            above 1, attention looks at averages of that many neighbouring frames (see RunModel)
+//   pool            how many frames read share one attention key (see RunModel). The board uses 4
 //   16              attention's products run on 16-bit whole numbers (AddAttention16)
 //   shifts          above 1, the network runs that many times on each clip, on the input slid by 0, -1,
 //                   +1, -2, ... semitones, and the runs' answers are turned back and averaged before
@@ -24,7 +24,7 @@
 //                   the board does when it is given a recording one clip at a time. Otherwise it runs
 //                   once over the whole recording.
 //   log-probabilities out   the log-probabilities the decoder reads are also written to that file, 100
-//                   raw floats per frame the model read
+//                   raw floats per frame read
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -71,7 +71,7 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    // Step 1: load the model, the chord table and the recording's features
+    // Step 1: load the model, the chord table and the recording's spectrogram
     std::vector<uint32_t> data_file    = ReadFile(argv[1]);
     std::vector<uint32_t> feature_file = ReadFile(argv[2]);
     size_t                clip_frames  = atoi(argv[3]);
@@ -102,7 +102,7 @@ int main(int argc, char **argv)
 
     // Step 2: run the network clip by clip, on every step-th frame of the clip. The last clip is whatever
     // is left. Each run covers the clip and its margins, and the clip's own scores are kept. `at` remembers
-    // which frame of the recording each of the model's frames is. With several shifts each clip is run
+    // which frame of the recording each frame read is. With several shifts each clip is run
     // once for each: the model's 252 bins are read 3 bins higher or lower for every semitone, and the
     // probabilities, turned back, add up in `summed`. A clip's tuning is measured on the frames of its own
     // that the model reads.

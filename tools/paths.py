@@ -2,7 +2,7 @@
 
 Two folders and one file, each looked for beside this repository unless a variable names another place:
   TINYCHORD_THESIS     audio_chord_recognition: the scorer, and the audio and labels of JSIR and iReal
-  TINYCHORD_RELEASED   ChordFormer as released: its five trained models and its source
+  TINYCHORD_RELEASED   ChordFormer as released: its five released copies and its source
   TINYCHORD_TEST_CLIP  a few seconds of audio that tools/make_models/export_model.py puts in every model file as its test clip
 None is ever written to.
 """

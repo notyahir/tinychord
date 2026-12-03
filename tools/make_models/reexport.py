@@ -1,11 +1,11 @@
-"""Writes a taught model again with other storage settings, from the student's own float weights that
+"""Writes a distilled model again with other storage settings, from the student's own float weights that
 tools/make_models/distill.py keeps in eval/cache/students/<name>.pt.
 
     $PY -I tools/make_models/reexport.py --rank 32 --matrix-rank 32 --bits 4 --packed --half
 
 With --half, every number other than the big matrices' weights is stored as a 16-bit float (a "TCH" file,
 tools/make_models/export_model.py), into models/<name>_half/: the same network, in fewer bytes. Give the model by the
-options distill.py taught it with; its shape is built the way distill.py built it, then the kept weights
+options distill.py trained it with; its shape is built the way distill.py built it, then the kept weights
 replace every value. Without --half the model is written as distill.py wrote it, which checks this tool: the
 file must come out the same, byte for byte.
 """
@@ -32,16 +32,16 @@ if __name__ == "__main__":
     parser.add_argument("--matrix-rank", type=int, default=0)
     parser.add_argument("--bits", type=int, default=8)
     parser.add_argument("--packed", action="store_true")
-    parser.add_argument("--fitted", action="store_true", help="the model was taught with distill.py --fitted: fit each row's scale the same way")
-    parser.add_argument("--low-bits", type=int, default=0, help="the model was taught with distill.py --low-bits and --low-groups")
+    parser.add_argument("--fitted", action="store_true", help="the model was distilled with distill.py --fitted: fit each row's scale the same way")
+    parser.add_argument("--low-bits", type=int, default=0, help="the model was distilled with distill.py --low-bits and --low-groups")
     parser.add_argument("--low-groups", nargs="+", default=[])
     parser.add_argument("--half", action="store_true", help="every number other than the big matrices' weights as a 16-bit float")
-    parser.add_argument("--fold-norms", action="store_true", help="the model was taught with distill.py --fold-norms")
-    parser.add_argument("--kernel", type=int, default=0, help="the model was taught with distill.py --kernel")
-    parser.add_argument("--cut-kernel", type=int, default=0, help="taught with 31-tap kernels: cut them to their middle this many taps after loading, with no teaching (name gets _cut<K>)")
+    parser.add_argument("--fold-norms", action="store_true", help="the model was distilled with distill.py --fold-norms")
+    parser.add_argument("--kernel", type=int, default=0, help="the model was distilled with distill.py --kernel")
+    parser.add_argument("--cut-kernel", type=int, default=0, help="distilled with 31-tap kernels: cut them to their middle this many taps after loading, with no training (name gets _cut<K>)")
     parser.add_argument("--out", type=Path, help="the folder to write (default models/<name>, with _half for --half)")
-    parser.add_argument("--student", help="the kept weights to read (eval/cache/students/<student>.pt), when the model was taught under another name: "
-                                          "a 3-bit model taught one weight a byte and written now with --packed")
+    parser.add_argument("--student", help="the kept weights to read (eval/cache/students/<student>.pt), when the model was distilled under another name: "
+                                          "a 3-bit model distilled one weight a byte and written now with --packed")
     args = parser.parse_args()
     torch.set_num_threads(4)
 
@@ -51,7 +51,7 @@ if __name__ == "__main__":
             + f"every{args.every}" + (f"_k{args.kernel}" if args.kernel else "") + ("" if args.bits == 8 else f"_{args.bits}bit") + ("_fitted" if args.fitted else "")
             + (f"_{''.join(args.low_groups)}{args.low_bits}" if args.low_bits else "") + ("_foldnorms" if args.fold_norms else "") + (f"_cut{args.cut_kernel}" if args.cut_kernel else "") + ("_packed" if args.packed else ""))
     kept = REPO / "eval/cache/students" / f"{args.student or name}.pt"
-    if not kept.exists(): sys.exit(f"{kept.relative_to(REPO)} does not exist: teach the model with tools/make_models/distill.py first")
+    if not kept.exists(): sys.exit(f"{kept.relative_to(REPO)} does not exist: make it with tools/make_models/distill.py first")
 
     # Step 2: its shape, as distill.py built it, then its own weights. Only the shape is needed,
     # so the refits that set the starting values are skipped (repair=False keeps the same parts

@@ -18,7 +18,7 @@ set, is never read.
   --clip-seconds S  the length of the clips the model is measured in (default 80)
   --bits B          round the big matrices' weights to B bits instead of 8 (see tools/make_models/export_model.py)
   --packed          with --bits 4: store the weights two to a byte, which halves the big matrices
-  --every N ...     also fold the depthwise kernels for a model shown every N-th frame, one export for each N
+  --every N ...     also fold the depthwise kernels for a model that reads every N-th frame, one export for each N
   --no-attention, --rank, --matrix-rank    see --help
 
 Writes models/<name>, where model_name() below gives the name: prune_<P> with _conv<P>, _heads<P> and the
@@ -41,13 +41,15 @@ from score.evaluate import FIRST_BIN, NUM_BINS, REPO, features_of, frames_in, re
 from make_models.export_model import HEAD_WIDTH, export, load_model
 
 RIDGE = 1e-3  # keeps the fits steady when hidden numbers move together: this share of their mean variance is added to each one's own
-REFIT_POOL, REFIT_SECONDS = 8, 40  # how the model is run for the convolution modules' second refit: as the board runs it
+# The convolution modules' second refit runs the model, which still reads every frame, on 40 s clips with a
+# pool of 8: one key per 0.19 s of sound, not the board's 0.37 s.
+REFIT_POOL, REFIT_SECONDS = 8, 40
 
 
 # Self-attention as torch.nn.MultiheadAttention computes it for this model, written out so that heads
 # can be left out and so that what the heads produce can be watched (it passes through self.mixed).
-# With pool above 1 a frame looks at averages of that many neighbouring frames, as the board's code
-# does. With no heads left, the module adds its readout's bias to every frame and nothing else.
+# With pool above 1, that many neighbouring frames read share one key and one value, their average, as in
+# the board's code. With no heads left, the module adds its readout's bias to every frame and nothing else.
 class Attention(torch.nn.Module):
     def __init__(self, original, heads=None, pool=1):
         super().__init__()
@@ -366,7 +368,7 @@ def refit_convolutions(shrunk, original, recordings, clip_frames):
 # A copy of a model with every depthwise kernel folded for frames that come `step` times less often. A
 # new tap, `step` old frames from its neighbours, is the sum of the old taps within `step` frames of it,
 # each weighted by how near it is: what the old kernel does to frames drawn in by straight lines between
-# the ones the model now sees. The kernel keeps its places, with zeros in the ones no longer used,
+# the frames the model now reads. The kernel keeps its places, with zeros in the ones no longer used,
 # because the board's code has one kernel size. Run on every 4th frame with its kernels as released, the
 # model loses 29 points of majmin on held-out iReal; with the kernels folded it loses 0.6.
 def with_folded_kernels(model, step):
@@ -451,7 +453,8 @@ def shrunk_model(feed_forward=0.0, convolution=0.0, heads=0.0, order="greedy", r
             notes.append(f"{name} readout at rank {rank}: keeps {100 * share:.1f}% of its output's variance")
     pruned.eval()
 
-    # Step 3: the convolution modules' second refit, with the model run the way the board runs it
+    # Step 3: the convolution modules' second refit, with the model, which still reads every frame, run on
+    # 40 s clips with a pool of 8 (REFIT_SECONDS, REFIT_POOL): one key per 0.19 s of sound, not the board's 0.37 s
     if convolution and repair:
         print(f"refitting the convolution readouts on {len(recordings)} ireal_fit tunes, pool {REFIT_POOL}, {REFIT_SECONDS} s clips", flush=True)
         pruned = with_open_attention(pruned, REFIT_POOL)

@@ -13,7 +13,7 @@ baseline taken recording by recording, with the standard error of that differenc
 score is left out of that rule, for both versions. A version can come from another results file of the same
 dataset, written <file>:<version>, to compare settings.
 
-GuitarSet players 0 to 3 are what the taught models learned from, so compare taught models on players 4 and 5.
+GuitarSet players 0 to 3 are what the distilled models learned from, so compare distilled models on players 4 and 5.
 """
 import argparse
 import csv

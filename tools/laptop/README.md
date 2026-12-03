@@ -5,8 +5,8 @@ The board's own code, built to run on a laptop. These programs read files, cut r
 | File | What it does | Compiled by |
 |---|---|---|
 | `run_clips.cpp` | The network and the decoder, over a whole recording, clip by clip | `score/evaluate.py`, `board/board_check.py`, `board/cable_check.py`, the app |
-| `audio_features.cpp` | The spectrogram | the same |
-| `tiny_check.cpp` | The 256 KB version of the network and decoder against the usual one | you, by hand |
+| `audio_features.cpp` | The front end | the same |
+| `tiny_check.cpp` | The 256 KB program's network and decoder against the main program's | you, by hand |
 | `chord_lights.cpp` | The lights' colours for each chord | you, by hand |
 
 The Python tools build the first two when they need them:
@@ -36,12 +36,12 @@ The arguments in brackets are by position: to give one, give those before it.
 | Argument | Default | What it does |
 |---|---|---|
 | margin | 0 | Frames the network also sees before and after each clip. Only for models that read every frame |
-| pool | 1 | How many neighbouring frames share one attention *key* (what each frame is compared with) |
+| pool | 1 | How many frames read share one attention *key* (what each frame read is compared with). The board uses 4 |
 | attention | `float` | `16`: attention's products on 16-bit whole numbers |
-| shifts | 1 | How many runs to average, on the input slid by 0, -1, +1, ... semitones |
+| shifts | 1 | How many runs of the network to average, on the spectrogram slid by 0, -1, +1, ... semitones |
 | tuning | 0 | `1`: the input starts a bin higher or lower, to follow the clip's tuning. The tuning found is printed last |
 | decode | `recording` | `clip`: each clip is decoded by itself, as the board does |
-| log-probs | none | A file for the *log-probabilities* the decoder reads: the logarithm of the probability of each class, 100 floats for each frame the model read |
+| log-probs | none | A file for the *log-probabilities* the decoder reads: the logarithm of the probability of each class, 100 floats for each frame read |
 
 A *fingerprint* is a 32-bit number worked out from a block of bytes, used to check that two machines have the same numbers. The four fingerprints after the network's blocks are those of the last clip (and of its last run). The scores, log-probabilities and chords are those of the whole recording.
 
@@ -65,7 +65,7 @@ c++ -std=c++14 -O2 -ffp-contract=off -o tiny_check tools/laptop/tiny_check.cpp
 ./tiny_check data.bin features.bin frames-per-clip [pool] [arena floats]
 ```
 
-runs both versions of the network and decoder on every clip of a features file (the pool is 4 unless given). It prints how many clips agree in every fingerprint, on how many frames the chords agree, and the most of the *arena* any clip used (the arena is the block of scratch memory the 256 KB program shares among its stages). For up to three clips that differ it prints their fingerprints.
+runs the main program's and the 256 KB program's network and decoder on every clip of a features file (the pool is 4 unless given). It prints how many clips agree in every fingerprint, on how many frames the chords agree, and the most of the *arena* any clip used (the arena is the block of scratch memory the 256 KB program shares among its stages). For up to three clips that differ it prints their fingerprints.
 
 ```
 c++ -std=c++14 -O2 -o chord_lights tools/laptop/chord_lights.cpp

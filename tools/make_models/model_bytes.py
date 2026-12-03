@@ -36,7 +36,7 @@ class Matrix:
 @dataclass
 class Model:
     magic: str                 # "TCM3", "TCM4", "TCL3", "TCL4", "TCR3" to "TCR5", or "TCH3" to "TCH5"
-    size: int                  # bytes of the network in data.bin
+    size: int                  # bytes of the model part of data.bin
     bytes: Counter             # bytes per kind
     matrices: list             # every big matrix, in the order the file holds them
     hidden: list = field(default_factory=list)    # each feed-forward module's hidden units

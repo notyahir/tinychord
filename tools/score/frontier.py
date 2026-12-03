@@ -3,17 +3,17 @@
   $PY -I tools/score/frontier.py [--csv out.csv]
 
 For each model it reads, and computes nothing it cannot read:
-  - its size: the bytes of its network in models/<name>/data.bin (everything the board loads for it);
+  - its size: the bytes of the model part of models/<name>/data.bin (everything the board loads for it);
   - its board time: sound to chords, the board's front end, network and decoder per second of audio, from
     tools/board/board_check.py's results on held-out iReal in 80 s clips (eval/results/ireal_held/, the files
     tagged fw_2026_11_23 with nothing, b, c or d after it; where a model has several, the latest tag counts);
-  - its accuracy on the selection sets, scored the board's way (its code on the laptop, 80 s clips, decoded
+  - its accuracy on the held-out sets, scored the board's way (its code on the laptop, 80 s clips, decoded
     clip by clip): maj_or_min and true_sevenths, the mean over held-out iReal's 20 tunes and over GuitarSet
     players 4 and 5;
   - its JSIR score where a results file holds one (this tool never runs a model on JSIR).
 
 A model is on the speed frontier if no other model is at least as fast and at least as accurate, and better
-in one; the same for size. Accuracy here is the mean of the two selection sets' maj_or_min, which is what
+in one; the same for size. Accuracy here is the mean of the two held-out sets' maj_or_min, which is what
 choices were made on.
 """
 import argparse
@@ -34,7 +34,7 @@ BOARD = re.compile(r"board_check_clips_80s_pool_4_features_board_attention_16_(.
 SETTING = "clips_80s_pool_4_features_board_attention_16_decode_clip"
 
 
-# The bytes of a model's network, as the board loads it.
+# The bytes of the model part of a model file, as the board loads it.
 def size_of(model):
     with open(REPO / "models" / model / "data.bin", "rb") as file: header = file.read(24)
     return struct.unpack("<I", header[8:12])[0]
@@ -96,7 +96,7 @@ if __name__ == "__main__":
                      "selection_maj_or_min": (ireal[0] + guitar[0]) / 2 if ireal and guitar else None,
                      "jsir_maj_or_min": jsir[0] if jsir else None, "jsir_true_sevenths": jsir[1] if jsir else None})
 
-    # Step 3: the frontiers, among the models scored on both selection sets
+    # Step 3: the frontiers, among the models scored on both held-out sets
     scored = [row for row in rows if row["selection_maj_or_min"] is not None]
     for key, mark in (("board_seconds", "fast"), ("megabytes", "small")):
         best = frontier([(row[key], row["selection_maj_or_min"]) for row in scored])
@@ -104,7 +104,7 @@ if __name__ == "__main__":
 
     # Step 4: the table, fastest first
     number = lambda value, width, places: f"{value:{width}.{places}f}" if value is not None else " " * (width - 1) + "-"
-    print("Board: sound to chords, s per second of audio (80 s clips). Selection sets: maj_or_min / true_sevenths, the board's way.")
+    print("Board: sound to chords, s per second of audio (80 s clips). Held-out sets: maj_or_min / true_sevenths, the board's way.")
     print("Frontier: F = nothing is faster and at least as accurate, S = nothing is smaller and at least as accurate.")
     print(f"{'model':58s}{'MB':>7s}{'board':>8s}{'held-out iReal':>16s}{'GuitarSet 4-5':>16s}{'both':>7s}{'JSIR':>14s}  frontier")
     for row in sorted(rows, key=lambda row: row["board_seconds"]):

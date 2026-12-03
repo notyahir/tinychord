@@ -41,7 +41,7 @@ int main(int argc, char **argv)
     DataFile              data;
     if(!OpenData((const uint8_t *)file.data(), &data))
     {
-        fprintf(stderr, "%s is not a data file\n", argv[1]);
+        fprintf(stderr, "%s is not a model file\n", argv[1]);
         return 1;
     }
     ChordTable table = LoadChords(data.chords);

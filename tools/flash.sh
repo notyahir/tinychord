@@ -80,14 +80,14 @@ if ! board_in_flash_mode; then
     until board_in_flash_mode; do sleep 0.5; done
 fi
 
-# Step 4: send the program's data file first, if it has one. Its Makefile skips
+# Step 4: send the program's model file first, if it has one. Its Makefile skips
 # this when the file has not changed since it was last sent.
 if grep -q "^program-data:" "$dir/Makefile"; then
-    make -s -C "$dir" program-data || fail "sending the data file failed"
+    make -s -C "$dir" program-data || fail "sending the model file failed"
 fi
 
 # Step 5: flash. Through the Daisy bootloader the program goes with tools/board/dfu_send.py,
-# as the data file did: dfu-util gives an erase 5 s and this board has taken up to 6.6 s.
+# as the model file did: dfu-util gives an erase 5 s and this board has taken up to 6.6 s.
 # dfu-util then only tells the bootloader to start the program, which takes no erase.
 # The built-in loader is fast enough for dfu-util. It ends a good flash with
 # "Error 74" and a failed one too, so there success is judged by the download line,

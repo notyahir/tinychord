@@ -1,5 +1,5 @@
 // Runs the board's audio front end over one whole recording on the laptop. The recording is cut into
-// clips, and each clip's features are computed from that clip alone, as on the board. Writes the features
+// clips, and each clip's spectrogram is computed from that clip alone, as on the board. Writes the spectrogram
 // and prints how long it took. tools/score/evaluate.py and tools/board/board_check.py compile and run this.
 //
 //   audio_features <audio: raw 16-bit samples at 22050 Hz, 512 per frame> <frames per clip>
@@ -99,7 +99,7 @@ int main(int argc, char **argv)
     features.resize(kept * kCqtBins);
     printf("frontend %.1f ms\n", NowMs() - started);
 
-    // Step 4: write the features
+    // Step 4: write the spectrogram
     FILE *out = fopen(argv[3], "wb");
     if(!out || fwrite(features.data(), sizeof(float), features.size(), out) != features.size()) return 1;
     fclose(out);

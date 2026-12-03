@@ -24,10 +24,10 @@ It writes a message to the serial port: a name that starts with `tinychord:`, a 
 | `tinychord:memory`, `tinychord:heard`, `tinychord:bench`, `tinychord:stop` | nothing |
 | `tinychord:flash` | nothing. Restarts the board in flashing mode |
 
-The *pool* is how many neighbouring frames share one attention *key* (what each frame is compared with). The flags are added to the same 4-byte number as the pool, and ask for:
+The *pool* is how many frames read share one attention *key* (what each frame read is compared with). The board uses 4. The flags are added to the same 4-byte number as the pool, and ask for:
 
 - 16-bit attention
-- a number of transposed runs, averaged
+- a number of shifts: runs of the network on the spectrogram slid by semitones, averaged
 - following the clip's tuning
 - computing only the frames the model reads
 - computing every frame and keeping only those

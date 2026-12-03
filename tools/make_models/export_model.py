@@ -2,13 +2,13 @@
 
   $PY -I tools/make_models/export_model.py        from the repo root
 
-Run as a program it exports fold 0 as released, into models/full/. tools/make_models/prune.py, tools/make_models/distill.py and
+Run as a program it exports the first released copy, into models/full/. tools/make_models/prune.py, tools/make_models/distill.py and
 tools/make_models/reexport.py build their models in PyTorch and call export(). It writes two files into models/<name>/:
   data.bin         everything the board needs that is not code, in three parts:
                    the model: every weight. Big matrices as whole numbers with one scale per row (8 bits, or
                    fewer), the rest as floats.
                    the chords the decoder chooses between, and which class each one wants from each head.
-                   a test clip: the input features of a short excerpt, and PyTorch's answers for them twice
+                   a test clip: the spectrogram of a few seconds of audio, and PyTorch's answers for it twice
                    (from the float weights, and from the same rounded weights the board uses):
                    first the scores, then the chord the original decoder picks for every frame.
   clip_blocks.bin  what PyTorch has after each of the four blocks with the rounded weights,
@@ -96,7 +96,7 @@ def attention_in(state, name):
     return struct.pack("<I", state[down].shape[0]) + linear(state, down, down + "_bias") + up
 
 
-# Builds fold 0 the same way the local model runner does.
+# Builds the first released copy the same way the local model runner does.
 def load_model():
     sys.path.insert(0, str(SOURCE))
     from confor_head16 import ChordNet
@@ -108,7 +108,7 @@ def load_model():
     return model.eval()
 
 
-# Returns the model's input for the excerpt: one row of 252 CQT bins per frame.
+# Returns the spectrogram of the test clip: one row of 252 CQT bins per frame.
 def excerpt_features():
     from extractors.cqt import CQTV2
     audio, sample_rate = librosa.load(str(TEST_CLIP), sr=22050, mono=True)
@@ -132,7 +132,7 @@ def floats(tensor):
     return np.asarray(tensor, dtype=np.float32).tobytes()
 
 
-# Packs numbers the network keeps as floats (norms, biases, the matrices' row scales, the depthwise taps):
+# Packs numbers the model keeps as floats (norms, biases, the matrices' row scales, the depthwise taps):
 # 32-bit floats, or in a "TCH" file 16-bit floats padded to a multiple of 4 bytes, which chordformer.h widens
 # back to 32 bits as it loads the model. Widening is exact, so the board then holds exactly the rounded
 # values, and PyTorch's check run uses them too (`rounded`) when `key` names one of the model's weights.
@@ -283,18 +283,18 @@ def decode_with_original(scores, head_sizes, step=1):
 
 # Writes data.bin and clip_blocks.bin for a model into a folder, with the big matrices'
 # weights rounded to that many bits. A model made to read every step-th frame is tested on
-# every step-th frame of the excerpt. The model is left as it was given.
+# every step-th frame of the test clip. The model is left as it was given.
 def export(model, folder, bits=8, step=1, packed=False, half=False, fitted=False, low=None):
     global levels, packing, tripling, low_ranking, ranking, halving, fitting, low_levels
     if packed and bits not in (3, 4): sys.exit("only 4-bit weights can be packed two to a byte, and 3-bit weights 32 to three words")
     levels, halving, fitting, low_levels = 2 ** (bits - 1) - 1, half, fitted, dict(low or {})
     packing, tripling = packed and bits == 4, packed and bits == 3
 
-    # Step 1: run the model on the excerpt with its float weights
+    # Step 1: run the model on the test clip with its float weights
     model = copy.deepcopy(model)
     features = np.ascontiguousarray(excerpt_features()[::step])
     scores, head_sizes, _ = run_pytorch(model, features)
-    print(f"excerpt: {len(features)} frames of {features.shape[1]} bins, {scores.shape[1]} scores per frame in heads of {head_sizes}")
+    print(f"test clip: {len(features)} frames of {features.shape[1]} bins, {scores.shape[1]} scores per frame in heads of {head_sizes}")
 
     # Step 2: write every weight, in forward order
     rounded.clear(), whole.clear(), real.clear()
@@ -338,7 +338,7 @@ def export(model, folder, bits=8, step=1, packed=False, half=False, fitted=False
             + picks.tobytes() + picks_8bit.tobytes())
 
     # Step 6: write data.bin: a header saying where each part starts and how many frames apart the
-    # model's frames are, then the parts, each on a 32-byte boundary
+    # frames read are, then the parts, each on a 32-byte boundary
     parts, offset, starts = [blob, table, clip], 32, []
     for part in parts:
         starts.append(offset)

@@ -1,7 +1,7 @@
 // The layer timing on the laptop: the same layers, cut to the same rows, multiplied by the same input as
 // the board's "tinychord:bench" (see firmware/common/layer_bench.h). Prints one line per layer with the
 // laptop's time for one pass of four frames and the output's fingerprint, which must equal the board's.
-// Then one line per kind of layer with the multiplies one frame takes in all the model's layers of that
+// Then one line per kind of layer with the multiplies one frame takes in all the network's layers of that
 // kind. tools/board/layer_bench.py compiles and runs this.
 //
 //   layer_bench <data.bin>
@@ -68,7 +68,7 @@ int main(int argc, char **argv)
                (unsigned)Fingerprint(out.data(), kGroup * cut.rows * sizeof(float)));
     }
 
-    // Step 3: the whole model's multiplies per frame, by kind of layer
+    // Step 3: the whole network's multiplies per frame, by kind of layer
     for(size_t i = 0; i < kBenchLayers; i++) printf("whole %s multiplies %zu\n", kBenchNames[i], MultipliesOf(model, i));
     return 0;
 }

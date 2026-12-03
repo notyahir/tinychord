@@ -5,7 +5,7 @@
 The board must be running firmware/chordformer with the model named by --model (default distilled_every4).
 
 One layer of each kind, cut to the rows whose weights fit in 64 KB, multiplies the same four frames with the
-same weights in four places on the board: read in place from the QSPI flash, in the SDRAM where the network
+same weights in four places on the board: read in place from the QSPI flash, in the SDRAM where the board
 keeps them, in the AXI SRAM, and in the DTCM, which never waits (firmware/common/layer_bench.h). The laptop
 runs the same cut on the same input (tools/board/layer_bench.cpp). Every output must have the same fingerprint on
 both machines and in every place.

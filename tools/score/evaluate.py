@@ -20,8 +20,9 @@ Options. Several values can be given to most, and every combination is run. From
   --jobs J                 default 8: recordings worked on at a time
   --clip-seconds S ...     default 20: the clip length. Only the network sees clips.
   --margin-seconds M ...   default 0: audio the network sees around each clip, whose scores are thrown away
-  --pool P ...             default 1: neighbouring frames that share one attention key
-  --features F ...         default recording: what the input features are computed from (FEATURES below)
+  --pool P ...             default 1: how many frames read share one attention key. The board uses 4: with a
+                           model that reads every 4th frame, one key per 0.37 s of sound.
+  --features F ...         default recording: what the spectrogram is computed from (FEATURES below)
   --attention float 16     default float; 16 computes attention's products on 16-bit whole numbers
   --shifts N ...           default 1: runs per clip, on the input slid by 0, -1, +1, ... semitones, averaged
   --tuning off on          default off; on lets the input follow each clip's tuning
@@ -49,12 +50,12 @@ SHARED = {"ireal_fit": "ireal", "ireal_held": "ireal", "guitarset_comp_played": 
 SAMPLE_RATE, HOP = 22050, 512
 FIRST_BIN, NUM_BINS, ALL_BINS = 18, 252, 288  # the model reads 252 of the CQT's 288 bins, from bin 18. Feature files hold all 288.
 # The versions, each a step closer to what runs on the board:
-#   five_folds_clips  the five released models averaged, on clips (PyTorch)
-#   one_fold_clips    the first model alone, on clips (PyTorch)
-#   board             the first model with 8-bit weights, by the board's own C++ code (tools/laptop/run_clips.cpp)
+#   five_folds_clips  the five released copies averaged, on clips (PyTorch)
+#   one_fold_clips    the first released copy alone, on clips (PyTorch)
+#   board             the first released copy with 8-bit weights, by the board's own C++ code (tools/laptop/run_clips.cpp)
 # Plain board is models/full. board_NAME is the same code on models/NAME/data.bin.
 VERSIONS = ["five_folds_clips", "one_fold_clips", "board"]
-# What the input features are computed from:
+# What the spectrogram is computed from:
 #   recording          the whole recording at once, as the thesis repo does: its tuning is estimated and its
 #                      loudest value is the 0 dB mark. A board that hears one clip at a time cannot do this.
 #   recording_untuned  the same without the tuning estimate
@@ -69,7 +70,7 @@ VERSIONS = ["five_folds_clips", "one_fold_clips", "board"]
 FEATURES = ["recording", "recording_untuned", "clip", "clip_untuned", "board", "board_read", "codec"]
 PER_CLIP = ["clip", "clip_untuned", "board", "board_read", "codec"]  # the ones that compute every clip by itself
 CODEC_RATE = 48000  # samples a second from the board's codec
-FOLDS = {"five_folds_clips": 5, "one_fold_clips": 1}  # how many of the released models each PyTorch version averages
+FOLDS = {"five_folds_clips": 5, "one_fold_clips": 1}  # how many of the released copies each PyTorch version averages
 
 sys.path.insert(0, str(THESIS))
 sys.path.insert(0, str(SOURCE))
@@ -100,7 +101,7 @@ def predictions_of(dataset):
     return REPO / "eval/predictions" / SHARED.get(dataset, dataset)
 
 
-# The data file the board's code reads for a version: board is the whole model, board_NAME is models/NAME.
+# The model file the board's code reads for a version: board is the whole model, board_NAME is models/NAME.
 def data_of(version):
     return REPO / "models" / ("full" if version == "board" else version[len("board_"):]) / "data.bin"
 
@@ -124,7 +125,7 @@ def setting_name(clip_seconds, margin_seconds=0, pool=1, features="recording", a
             + (f"_shifts_{shifts}" if shifts > 1 else "") + ("_tuned" if tuning == "on" else "") + ("_decode_clip" if decode == "clip" else ""))
 
 
-# Loads the decoder, and the models the chosen versions need, once per worker process.
+# Loads the decoder, and the released copies the chosen versions need, once per worker process.
 def start_worker(runner, frontend, settings, versions, out_dir):
     import torch
     from confor_head16 import ChordNet
@@ -141,8 +142,8 @@ def start_worker(runner, frontend, settings, versions, out_dir):
     worker.decoder = XHMMDecoder(template_file=str(SOURCE / "data/submission_chord_list.txt"))
 
 
-# Runs some of the models on a recording clip by clip and returns the six probability tables for the whole
-# recording. With a margin, the models also see that many frames before and after each clip, and only the
+# Runs some of the released copies on a recording clip by clip and returns the six probability tables for the
+# whole recording. With a margin, they also see that many frames before and after each clip, and only the
 # clip's own rows are kept.
 def clip_probabilities(models, features, clip_frames, margin_frames):
     tables = [[] for _ in range(6)]
@@ -160,8 +161,8 @@ def write_lab(rows, path):
     path.write_text("".join(f"{start:.3f}\t{end:.3f}\t{label}\n" for start, end, label in rows))
 
 
-# Loads a recording and computes the model's input features for all of it. Returns the audio as the decoder
-# wants it, and the features.
+# Loads a recording and computes its spectrogram for all of it. Returns the audio as the decoder wants it,
+# and the spectrogram.
 def features_of(audio_path):
     import librosa
     from extractors.cqt import CQTV2
@@ -170,7 +171,7 @@ def features_of(audio_path):
     return song, CQTV2().extract(song).astype(np.float32)
 
 
-# ChordFormer's CQTV2 features for any stretch of audio. tuning=None estimates the tuning from that audio.
+# ChordFormer's CQTV2 spectrogram for any stretch of audio. tuning=None estimates the tuning from that audio.
 def cqt_in_db(audio, tuning):
     import librosa
     cqt = librosa.hybrid_cqt(audio, bins_per_octave=36, fmin=librosa.note_to_hz("F#0"), n_bins=288, tuning=tuning, hop_length=HOP).T
@@ -202,7 +203,7 @@ def codec_audio(audio_path, frames):
     return samples
 
 
-# The features of a whole recording under one of librosa's features settings. For the clip settings every clip
+# The spectrogram of a whole recording under one of librosa's --features settings. For the clip settings every clip
 # is computed by itself, as a board that hears one clip at a time must, and the results are put end to end.
 def features_for(audio, whole, clip_frames, features):
     tuning = 0.0 if features.endswith("untuned") else None
@@ -243,7 +244,7 @@ def predict(recording):
     missing = [(setting, version) for setting in worker.settings for version in worker.versions if not lab_path(worker.out_dir, setting, version, name).exists()]
     if not missing: return name
 
-    # Step 1: the model's input features, computed once for the whole recording
+    # Step 1: the spectrogram, computed once for the whole recording
     song, whole = features_of(audio_path)
     with tempfile.TemporaryDirectory() as folder:
         files = {}
@@ -257,7 +258,7 @@ def predict(recording):
                 continue
 
             # Step 3: the board's code. It reads all 288 bins of every frame, as raw floats, from a file that
-            # settings with the same features share, and picks the model's 252 itself. With board_read the
+            # settings with the same spectrogram share, and picks the model's 252 itself. With board_read the
             # front end computes only the frames this version's model reads.
             kind = (setting[3], clip_frames if setting[3] in PER_CLIP else 0, frame_step(data_of(version)) if setting[3] == "board_read" else 1)
             if kind not in files:
@@ -303,7 +304,7 @@ if __name__ == "__main__":
     parser.add_argument("--jobs", type=int, default=8)
     args = parser.parse_args()
     versions = args.versions + [f"board_{name}" for name in args.models]
-    if (max(args.pool) > 1 or args.features != ["recording"] or args.attention != ["float"] or max(args.shifts) > 1 or args.tuning != ["off"] or args.decode != ["recording"]) and any(version in FOLDS for version in versions): parser.error("pooling, the other features, 16-bit attention, shifts, tuning and decoding by clip exist only for the board's code: add --versions board")
+    if (max(args.pool) > 1 or args.features != ["recording"] or args.attention != ["float"] or max(args.shifts) > 1 or args.tuning != ["off"] or args.decode != ["recording"]) and any(version in FOLDS for version in versions): parser.error("a pool above 1, --features other than recording, 16-bit attention, shifts, tuning and decoding by clip exist only for the board's code: add --versions board")
     if min(args.shifts) < 1 or max(args.shifts) > 11: parser.error("--shifts takes 1 to 11: the input can be slid by at most 5 semitones each way")
     if max(args.margin_seconds) > 0 and any(features in PER_CLIP for features in args.features): parser.error("a clip that is computed by itself has no margin")
     for version in versions:
@@ -329,7 +330,7 @@ if __name__ == "__main__":
                 if done % 10 == 0 or done == len(recordings): print(f"  {done} of {len(recordings)} done", flush=True)
 
     # Step 4: score the thesis repo's whole-recording predictions where it has them, then every version these
-    # settings have for all the recordings: the three standard ones first, then the pruned models
+    # settings have for all the recordings: the three standard ones first, then the other models
     from scorer import RULES
     thesis_predictions = THESIS / "predictions" / SHARED.get(args.dataset, args.dataset) / "chordformer"
     scored = {"whole": {"five_folds_whole": score_folder(args.dataset, names, thesis_predictions)}} if thesis_predictions.exists() else {}

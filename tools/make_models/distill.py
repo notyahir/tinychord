@@ -1,16 +1,17 @@
-"""Teach one ChordFormer model that reads every N-th frame to answer as the five released models do together.
+"""Train one ChordFormer model that reads every N-th frame to answer as the five released copies do together.
 
   $PY -I tools/make_models/distill.py        from the repo root
 
-No chord labels are used. The five models as released (the teacher) run on recordings at their own frame
+No chord labels are used. The five released copies (the teacher) run on recordings at their own frame
 rate, 80 s at a time, and their probabilities are averaged. The student, one model with its depthwise kernels
 folded for every N-th frame (tools/make_models/prune.py), is trained to give those probabilities from every N-th frame
-alone. Every clip is also shown transposed, with the teacher's answer turned to match.
+alone. In training each clip's spectrogram is slid by a random number of whole semitones, with the teacher's
+answer turned to match.
 
 It learns from the 20 ireal_fit tunes (the iReal Pro audio and three MIDI renders of each, from the thesis
 repo) and every GuitarSet take of players 0 to 3. The 20 ireal_held tunes and the comp takes of GuitarSet
 players 4 and 5 are held out, to choose which pass of the training to keep. JSIR, the test set, is never
-read: nothing is taught from it or chosen on it.
+read: nothing is trained or chosen on it.
 
   --every N    the student reads every N-th frame (default 4)
   --passes P   how many times the training clips are gone through (default 20)
@@ -45,7 +46,7 @@ from make_models.prune import model_name, shrunk_model, with_folded_kernels
 HEADS = [73, 13, 4, 4, 3, 3]  # classes in each of the network's six heads: root and triad, bass, seventh, ninth, eleventh, thirteenth
 CLIP_SECONDS = 80             # the teacher sees this much at a time, as the board does
 SHORTEST_SECONDS = 10         # clips shorter than this are left out
-SHIFTS = range(-5, 7)         # semitones a clip is transposed by in training: what the released models were trained with
+SHIFTS = range(-5, 7)         # semitones a clip's spectrogram is slid by in training: what the released copies were trained with
 RENDERS = ["full", "nobass", "pianoonly"]  # the MIDI renders of each iReal tune that are used
 
 
@@ -75,13 +76,13 @@ def probabilities(scores):
     return torch.cat([torch.softmax(part, dim=-1) for part in torch.split(scores, HEADS, dim=-1)], dim=-1)
 
 
-# Runs a model's network on features of 252 bins a frame, shaped (clips, frames, 252). Returns
+# Runs a model's network on a spectrogram of 252 bins a frame, shaped (clips, frames, 252). Returns
 # the 100 scores of every frame.
 def scores_of(model, features):
     return model.chordfor(torch.nn.functional.pad(features, (0, 4)))
 
 
-# The five models as released, on a device.
+# The five released copies, on a device.
 def teacher_models(device):
     from confor_head16 import ChordNet
     models = []
@@ -93,8 +94,8 @@ def teacher_models(device):
     return models
 
 
-# Cuts one recording into clips and keeps, for each: every step-th frame of its features (all
-# 288 bins, so that the clip can be transposed later) and the teacher's probabilities averaged
+# Cuts one recording into clips and keeps, for each: every step-th frame of its spectrogram (all
+# 288 bins, so that it can be slid by semitones later) and the teacher's probabilities averaged
 # over each step frames. The clips are cut twice, the second time starting half a clip later,
 # so that no part of a tune is always at a clip's edge.
 def teach(audio_path, teachers, step, device):
@@ -138,13 +139,13 @@ def clips_of(recordings, folder, step, device):
             if teachers is None: teachers = teacher_models(device)
             made = teach(audio_path, teachers, step, device)
             np.savez(kept, **{f"x{k}": x for k, (x, _) in enumerate(made)}, **{f"y{k}": y for k, (_, y) in enumerate(made)})
-            print(f"  taught {i + 1} of {len(recordings)}: {name}, {len(made)} clips", flush=True)
+            print(f"  distilled {i + 1} of {len(recordings)}: {name}, {len(made)} clips", flush=True)
         data = np.load(kept)
         clips += [(data[f"x{k}"], data[f"y{k}"]) for k in range(len(data.files) // 2)]
     return clips
 
 
-# How far the student's answers are from the teacher's on some clips of one length, all transposed
+# How far the student's answers are from the teacher's on some clips of one length, all slid
 # by `shift` semitones: the cross-entropy of each head, summed over the heads and averaged over
 # the frames. Also the share of frames where the two pick the same root and triad. With a feature
 # teacher and a weight (--match-features), the loss also carries how far the student's stream is
@@ -229,7 +230,7 @@ class Masked(torch.nn.Module):
 
 
 # Prunes every big matrix without structure: in each row, the share `sparsity` of its weights
-# smallest in size at the start of teaching is held at zero from then on (registered before
+# smallest in size at the start of training is held at zero from then on (registered before
 # the rounding, so the rounding sees the zeros).
 def prune_weights(model, sparsity):
     from torch.nn.utils import parametrize
@@ -363,9 +364,9 @@ if __name__ == "__main__":
     parser.add_argument("--linear-attention", action="store_true", help="linear attention instead of the softmax in every block (laptop only: the board's code has none)")
     parser.add_argument("--fold-norms", action="store_true", help="fold the norms that a module's first matrix reads into that matrix, held at 1 and 0 while it learns")
     parser.add_argument("--kernel", type=int, default=0, help="cut every depthwise kernel to its middle this many taps (odd, below 31)")
-    parser.add_argument("--match-features", type=float, default=0.0, help="also match a full taught model's stream after each block, with this weight")
+    parser.add_argument("--match-features", type=float, default=0.0, help="also match a full distilled model's stream after each block, with this weight")
     parser.add_argument("--feature-teacher", help="with --match-features: the kept student (eval/cache/students/NAME.pt) whose stream is matched, a full-width model")
-    parser.add_argument("--seed", type=int, default=0, help="the random seed for the order of the clips and their transpositions (the name gets _seed<N> when not 0)")
+    parser.add_argument("--seed", type=int, default=0, help="the random seed for the order of the clips and the semitones they are slid by (the name gets _seed<N> when not 0)")
     parser.add_argument("--name")
     args = parser.parse_args()
     if args.packed and args.bits not in (3, 4): parser.error("--packed stores 4-bit weights two to a byte, or 3-bit weights 32 to three words: give --bits 4 or 3 with it")
@@ -388,7 +389,7 @@ if __name__ == "__main__":
     seconds = lambda clips: sum(len(x) for x, _ in clips) * args.every * HOP / SAMPLE_RATE
     print(f"{len(train)} clips to learn from ({seconds(train) / 3600:.1f} hours with both cuts), {len(held)} held out ({seconds(held) / 3600:.1f} hours)", flush=True)
 
-    # Step 2: the student starts as fold 0, with parts removed if that was asked for, and its
+    # Step 2: the student starts as the first released copy, with parts removed if that was asked for, and its
     # kernels folded for the slower rate
     smaller = args.feed_forward or args.convolution or args.heads or args.no_attention or args.rank or args.matrix_rank
     start = shrunk_model(args.feed_forward, args.convolution, args.heads, no_attention=args.no_attention, rank=args.rank, matrix_rank=args.matrix_rank)[0] if smaller else load_model()
@@ -422,7 +423,7 @@ if __name__ == "__main__":
         print(f"matching the stream of {args.feature_teacher} after each block, weight {args.match_features:g}", flush=True)
     steps = torch.optim.AdamW(student.parameters(), lr=args.rate, weight_decay=0.01)
 
-    # How far the student is from the teacher on the held-out clips, untransposed: the mean over the clips.
+    # How far the student is from the teacher on the held-out clips, not slid: the mean over the clips.
     def held_out():
         student.eval()
         with torch.inference_mode(): results = [distance(student, [clip], 0, args.device) for clip in held]

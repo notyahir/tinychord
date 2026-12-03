@@ -4,8 +4,8 @@ Turns ChordFormer's released weights into a `data.bin` that the board can run. T
 
 ```
 released weights (PyTorch)
-  -> prune.py          optional: remove parts, make matrices low-rank, fold the filters for one frame in four
-  -> distill.py        train the student to answer as the five released copies do together
+  -> prune.py          optional: remove parts, make matrices low-rank, fold the filters for every 4th frame
+  -> distill.py        train the student to give the average answer of the five released copies
                        (it calls prune.py's functions for a student that starts smaller)
   -> export_model.py   round the weights to whole numbers, write data.bin
   -> reexport.py       the same trained model again with fewer bits or smaller floats
@@ -22,7 +22,7 @@ released weights (PyTorch)
 
 ## What `export_model.py` writes
 
-`data.bin` starts with `TCD2`, then three offsets (where the model, the chord table and the test clip start), the model's size, and the *step*: how many frames apart the model reads. The `models/full` file we have starts with `TCD1`, which has no step; the exporter now writes only `TCD2`. Then come the model, the chord table (301 chords, and which class each wants from each group of scores) and a test clip. Big matrices are stored as whole numbers with one scale per row, and the rest as floats (16-bit floats if it is written by `reexport.py --half`). `firmware/common/chordformer.h` reads the model in exactly this order.
+`data.bin` starts with `TCD2`, then three offsets (where the model, the chord table and the test clip start), the model's size, and the *step*: the model reads every step-th frame. The `models/full` file we have starts with `TCD1`, which has no step; the exporter now writes only `TCD2`. Then come the model, the chord table (301 chords, and which class each wants from each group of scores) and a test clip. Big matrices are stored as whole numbers with one scale per row, and the rest as floats (16-bit floats if it is written by `reexport.py --half`). `firmware/common/chordformer.h` reads the model in exactly this order.
 
 ## `prune.py`, step by step
 
@@ -34,7 +34,7 @@ for each module (feed-forward, convolution, attention):
     for feed-forward modules with --rank: make that last matrix two thin ones
 if convolution channels were removed: refit those modules once more, on what they compute after the cut
 optional: make the other big matrices two thin ones (--matrix-rank)
-optional: fold the 31-tap filters for one frame in four (--every 4)
+optional: fold the 31-tap filters for every 4th frame (--every 4)
 write the model
 ```
 
@@ -44,7 +44,7 @@ write the model
 
 ```
 teacher: run the five released copies over the training audio in 80-second clips, average their probabilities
-student: start from the first copy (or one made smaller by prune.py's functions), its filters folded for one frame in four
+student: start from the first released copy (or one made smaller by prune.py's functions), its filters folded for every 4th frame
 for each pass over the clips:
     for each group of up to four clips of the same length:
         transpose the whole group by one random shift, from -5 to +6 semitones

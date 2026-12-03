@@ -18,7 +18,8 @@ only read. Rows go to eval/results/<dataset>/cable_check_<setting>.csv; the chor
 Options:
   --clips N              default 6 recordings, spread across the dataset; --recording NAME ... names them
   --clip-seconds S       default 40
-  --pool P               default 8
+  --pool P               default 4: how many frames read share one attention key. The board uses 4: with a
+                         model that reads every 4th frame, one key per 0.37 s of sound.
   --attention float 16   default 16
   --model NAME           default full: the model that is on the board
   --output NAME          default "External Headphones": the output ffmpeg plays to. Set its volume by hand:
@@ -145,7 +146,7 @@ if __name__ == "__main__":
     parser.add_argument("dataset", choices=DATASETS)
     parser.add_argument("--clips", type=int, default=6)
     parser.add_argument("--clip-seconds", type=float, default=40.0)
-    parser.add_argument("--pool", type=int, default=8)
+    parser.add_argument("--pool", type=int, default=4)
     parser.add_argument("--recording", nargs="+")
     parser.add_argument("--model", default="full")
     parser.add_argument("--attention", choices=["float", "16"], default="16")
@@ -175,7 +176,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         import soundfile
         runner, frontend = build_runner(folder), build_frontend(folder)
-        print(f"{'recording':{wide}s}{'frames':>7s}{'starts s':>9s}{'level':>7s}{'peak':>6s}{'noise dB':>9s}{'clock ppm':>10s}{'features dB':>12s}"
+        print(f"{'recording':{wide}s}{'frames':>7s}{'starts s':>9s}{'level':>7s}{'peak':>6s}{'noise dB':>9s}{'clock ppm':>10s}{'spectrogram dB':>15s}"
               f"{'board = laptop on its recording':>33s}{'board = perfect cable':>23s}{'maj_or_min file / board':>25s}", flush=True)
         for name, audio_path in chosen:
             # Step 2: the clip in the middle, cut where the dataset evaluation cuts, and played with its
@@ -254,7 +255,7 @@ if __name__ == "__main__":
                 for rule in SHOWN: row[f"{answer}_{rule}"] = result.get(rule, float("nan"))
             rows.append(row)
             save_rows(rows, results)
-            print(f"{name:{wide}s}{frames:7d}{lag_s:9.3f}{level:7.3f}{row['loudest_sample']:6.2f}{noise_db:9.1f}{row['clock_ppm']:+10.1f}{feature_gap:12.2f}"
+            print(f"{name:{wide}s}{frames:7d}{lag_s:9.3f}{level:7.3f}{row['loudest_sample']:6.2f}{noise_db:9.1f}{row['clock_ppm']:+10.1f}{feature_gap:15.2f}"
                   f"{f'{same_heard} of {recorded}' + ('' if same_numbers else ' NUMBERS DIFFER'):>33s}{f'{same_placed} of {len(clip_frames_heard)}':>23s}"
                   f"{100 * row['file_maj_or_min']:17.1f} /{100 * row['board_maj_or_min']:6.1f}", flush=True)
 
@@ -267,7 +268,7 @@ if __name__ == "__main__":
           f"Noise before the clip: {mean('noise_db'):.1f} dB against the clip. The board's sample clock ran {mean('clock_ppm'):+.0f} parts in a million against the laptop's.")
     print(f"board against the laptop on the board's own recording: every number the same on {sum(row['same_numbers'] for row in rows)} of {len(rows)} clips, "
           f"same chord on {sum(row['same_frames_heard'] for row in rows)} of {heard_frames} frames")
-    print(f"board against the clip through a perfect cable: features {mean('features_db'):.2f} dB apart on average, "
+    print(f"board against the clip through a perfect cable: spectrograms {mean('features_db'):.2f} dB apart on average, "
           f"same chord on {sum(row['same_frames_placed'] for row in rows)} of {clip_frames_all} frames ({100 * sum(row['same_frames_placed'] for row in rows) / clip_frames_all:.1f}%)")
     print(f"board time after the recording: front end {sum(row['board_frontend_ms'] for row in rows) / 1000 / audio_s:.3f} times audio length, "
           f"network {sum(row['board_network_ms'] for row in rows) / 1000 / audio_s:.3f}")

@@ -1,4 +1,4 @@
-// Checks the 256 KB build's network and decoder (firmware/common/tiny_ram.h) against the usual ones on
+// Checks the 256 KB program's network and decoder (firmware/common/tiny_ram.h) against the main program's on
 // the laptop: every clip of a recording through RunModel and DecodeChords, as firmware/chordformer runs
 // them, and through RunModelIntoDecoder and the streaming decoder, as firmware/chordformer_256k runs them.
 // For each clip the stream's fingerprint after each block, the scores', the log-probabilities' and the
@@ -69,7 +69,7 @@ int main(int argc, char **argv)
     {
         size_t n = frames - first < clip_frames ? frames - first : clip_frames, count = (n + step - 1) / step;
 
-        // The usual way: the 252 bins the model reads into `picked`, RunModel, then the decoder over the clip
+        // The main program's way: the 252 bins the model reads into `picked`, RunModel, then the decoder over the clip
         for(size_t j = 0; j < count; j++) memcpy(picked.data() + j * kBins, features + (first + j * step) * kCqtBins + kFirstBin, kBins * sizeof(float));
         uint32_t prints[kBlocks] = {};
         RunModel(model, picked.data(), count, scores.data(), large.data(), fast.data(), pool, nullptr, nullptr, prints, true);

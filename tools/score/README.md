@@ -22,7 +22,7 @@ score every prediction with the thesis's scorer
 write one row per recording and version: eval/results/DATASET/SETTING.csv
 ```
 
-The versions by default are three: `board` (the board's code, with `models/full`), and two in PyTorch, `five_folds_clips` and `one_fold_clips`. `--models NAME` adds the board's code on other models, and `--versions` with nothing after it leaves only those. The *pool* (neighbouring frames that share one attention key), 16-bit attention, other spectrograms and `--decode clip` exist only for the board's code.
+The versions by default are three: `board` (the board's code, with `models/full`), and two in PyTorch, `five_folds_clips` and `one_fold_clips`. `--models NAME` adds the board's code on other models, and `--versions` with nothing after it leaves only those. The *pool* (how many frames read share one attention key), 16-bit attention, other front ends and `--decode clip` exist only for the board's code.
 
 Predictions are kept and never computed twice. A results file is written again at every run of its setting: for the recordings of that run, with every version whose predictions for all of them are in `eval/predictions/`. Those predictions are not in git. **So do not run a setting with `--limit`, or in a copy without them, if you want to keep its file.**
 
@@ -31,17 +31,17 @@ Predictions are kept and never computed twice. A results file is written again a
 | Name | What it is | Use |
 |---|---|---|
 | `jsir` | 210 jazz recordings | Test set |
-| `ireal` | 40 rendered jazz charts. `ireal_fit` is every other tune: `prune.py` measures on it and `distill.py` trains on it. `ireal_held` is the rest, for choosing | Choosing |
-| `guitarset_comp` | 180 guitar accompaniment takes, scored against the lead sheet | Choosing, on players 4 and 5 (`distill.py` trains on players 0 to 3) |
+| `ireal` | 40 rendered jazz charts. `ireal_fit` is every other tune: `prune.py` measures on it and `distill.py` trains on it. `ireal_held` is the rest | Held-out set: `ireal_held` |
+| `guitarset_comp` | 180 guitar accompaniment takes, scored against the lead sheet | Held-out set: players 4 and 5 (`distill.py` trains on players 0 to 3) |
 | `guitarset_comp_played` | The same predictions, scored against the chords worked out from the notes played | Analysis |
 | `guitarset_solo` | 180 solos, scored against the backing's chords | Analysis, and `distill.py` trains on players 0 to 3 |
 
-We chose our settings on iReal and GuitarSet, and not on JSIR. But until 23 November 2026 we also scored JSIR while we were still trying designs, including for the model on the board. Since then each model has been fixed first and then scored on JSIR once, with the expected score written down beforehand.
+We chose our settings on the held-out sets, and not on JSIR. But until 23 November 2026 we also scored JSIR while we were still trying designs, including for the model on the board. Since then each model has been fixed first and then scored on JSIR once, with the expected score written down beforehand.
 
 ## Settings
 
-A results file is named after its options. `clips_80s_pool_4_features_board_attention_16_decode_clip` is 80-second clips, one attention key for 4 frames read, the board's spectrogram, 16-bit attention, decoding clip by clip.
+A results file is named after its options. `clips_80s_pool_4_features_board_attention_16_decode_clip` is 80-second clips, a pool of 4 (one attention key per 4 frames read, 0.37 s of sound), the board's front end, 16-bit attention, decoding clip by clip.
 
 ## Columns
 
-`root`, `maj_or_min`, `triad`, `true_sevenths`, `true_chord`, `jazz5`, `mirex_majmin`, `mirex_sevenths`. Each is the share right of the time its rule can judge. A chord a rule cannot judge (for example `true_sevenths` on a triad) is left out. README files use `maj_or_min` (root and third) and `true_sevenths`.
+`root`, `maj_or_min`, `triad`, `true_sevenths`, `true_chord`, `jazz5`, `mirex_majmin`, `mirex_sevenths`. Each is the share right of the time its rule can judge. A chord a rule cannot judge (for example `true_sevenths` on a triad) is left out. The READMEs report `maj_or_min` (root and major/minor) and `true_sevenths` (seventh chords).

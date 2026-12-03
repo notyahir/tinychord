@@ -3,17 +3,18 @@
   $PY -I tools/board/listen.py --seconds 20
 
 Run from the repo root with the board plugged in and running firmware/chordformer. The board records with
-its LED on, then turns the sound into features, runs the network and the decoder, and prints the chords.
+its LED on, then turns the sound into a spectrogram, runs the network and the decoder, and prints the chords.
 Sound goes into the Pod's line input, and comes out again at its output while it records.
 
 Options:
   --seconds S           default 20. At most 320 for a model that reads every 4th frame and 80 for one that
                         reads every frame; the board refuses what does not fit.
-  --pool P              default 4: how many neighbouring frames the model reads share one attention key. With
-                        a model that reads every 4th frame, the setting its accuracy was measured with.
+  --pool P              default 4: how many frames read share one attention key. The board uses 4: with a
+                        model that reads every 4th frame, one key per 0.37 s of sound, the setting its accuracy
+                        was measured with.
   --attention float 16  default 16: attention's products on 16-bit whole numbers
-  --shifts N            default 1. With 3 the network runs on the sound as it is and a semitone lower and
-                        higher, and the answers are averaged: more accurate on jazz, three times the time.
+  --shifts N            default 1. With 3 the network runs on the spectrogram as it is and slid a semitone lower
+                        and higher, and the answers are averaged: more accurate on jazz, three times the time.
   --tuning              the network's input follows the clip's tuning: it starts a bin higher or lower when
                         the music is a third of a semitone sharp or flat, and the board prints what it found
   --repeat N            default 1: record a clip, print its chords and start the next recording, N times; 0
