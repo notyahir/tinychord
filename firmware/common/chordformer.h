@@ -10,7 +10,7 @@
 // It reads model.bin in exactly the order tools/make_models/export_model.py writes it, and
 // it compiles for the board and for the laptop.
 //
-// A model can be smaller than the one that was released: tools/make_models/prune.py removes
+// A model can be smaller than the released copy: tools/make_models/prune.py removes
 // hidden units from feed-forward modules, channels from convolution modules and
 // heads from attention modules. Each module in the file says how many it has, and
 // the sizes below are the most any module can have.
@@ -595,12 +595,12 @@ struct Workspace
     float *head_v;  // and its values
     float *weights; // attention weights of one frame over all keys
     size_t frames;
-    size_t pool;    // how many neighbouring frames share one attention key and value
+    size_t pool;    // how many frames read share one attention key and value
     size_t keys;    // how many keys that makes
     bool   whole;   // attention's products run on 16-bit whole numbers (AddAttention16) instead of floats
 };
 
-// How many attention keys a clip has when every `pool` neighbouring frames share one.
+// How many attention keys a clip has when every `pool` neighbouring frames read share one.
 constexpr size_t Keys(size_t frames, size_t pool) { return (frames + pool - 1) / pool; }
 
 // How many floats each block of scratch memory needs: the large one for a clip of
@@ -716,7 +716,7 @@ inline void AddConvolution(const Block &block, const Workspace &ws)
 // Self-attention on the whole clip: x += attention(x). Every frame looks at
 // every frame, in independent heads of 16 numbers each: 16 heads unless some were
 // pruned away. Uses a, b and c.
-// With ws.pool above 1 a frame looks at averages of that many neighbouring frames
+// With ws.pool above 1 a frame looks at averages of that many neighbouring frames read
 // instead, which divides the work that grows with the square of the clip length.
 inline void AddAttention(const Block &block, const Workspace &ws)
 {
@@ -740,7 +740,7 @@ inline void AddAttention(const Block &block, const Workspace &ws)
     for(size_t h = 0; h < heads; h++)
     {
         // Gather this head's keys and values so the loops below read memory in order.
-        // A key is the average of ws.pool neighbouring frames' keys, and likewise a value.
+        // A key is the average of the keys of ws.pool neighbouring frames read, and likewise a value.
         // Keys are kept one after another. Values are turned on their side: every key's
         // first number, then every key's second, and so on.
         for(size_t g = 0; g < keys; g++)
@@ -1065,7 +1065,7 @@ inline void RunOutput(const Model &model, const Workspace &ws, float *scores)
 // bins per frame than the model reads, so a caller can point at a frame's bin 18
 // for the music as it is, or 3 bins higher or lower for each semitone it wants
 // the music moved by.
-// pool is how many neighbouring frames share one attention key: 1 is the network
+// pool is how many frames read share one attention key and value: 1 is the network
 // as it was trained, and more is an approximation that costs less on long clips.
 // large must hold LargeFloats(frames) floats and fast FastFloats(Keys(frames, pool)).
 // With prints, the fingerprint of the stream after each block is stored there

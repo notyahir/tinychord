@@ -57,7 +57,7 @@ inline void ToLogProbabilities(float *scores, size_t frames, const uint32_t *hea
     }
 }
 
-// Transposition averaging. The front end has 3 bins to the semitone and computes
+// Shifts. The front end has 3 bins to the semitone and computes
 // 18 bins beyond each end of what the model reads. So the network can be run on
 // the same clip slid by a few semitones with no new audio work: its input starts
 // 3 bins higher for each semitone. Slid up by s, the music sounds s semitones

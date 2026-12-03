@@ -5,14 +5,14 @@
 #include "remote_flash.h"
 
 // Receives a clip from the laptop over the USB serial port, so that any clip can
-// be run on the real board without flashing it in. A clip comes as features the
+// be run on the real board without flashing it in. A clip comes as a spectrogram the
 // laptop computed, or as audio for the board's own front end. The laptop can also
 // ask the board to record the clip itself from its audio input:
 //   "tinychord:clip",   a 4-byte frame count, a 4-byte pool, then frames * kCqtBins floats
 //   "tinychord:audio",  a 4-byte frame count, a 4-byte pool, then frames * kHop 16-bit samples
 //                       of 22,050 Hz audio
 //   "tinychord:record", a 4-byte frame count, a 4-byte pool, and nothing more
-// The pool is how many neighbouring frames share one attention key (see RunModel).
+// The pool is how many frames read share one attention key and value (see RunModel).
 // Flags added to it ask for more:
 //   kWholeAttention     attention on 16-bit whole numbers (AddAttention16)
 //   kOneMoreShift       added once or more: that many more runs on the clip slid by semitones,
@@ -48,10 +48,10 @@ const uint32_t kKeepReadFrames    = 0x4000000;
 
 struct ClipInbox
 {
-    float            *features; // where a clip's features are put
+    float            *features; // where a clip's spectrogram is put
     int16_t          *audio;    // where a clip's audio is put
     size_t            room;     // how many frames fit in either
-    size_t            feature_room; // how many frames a clip sent as features may have, if fewer
+    size_t            feature_room; // how many frames a clip sent as a spectrogram may have, if fewer
     volatile bool     is_audio; // the clip that is arriving or has arrived is audio
     volatile bool     record;   // the laptop asked for a clip to be recorded here instead
     volatile bool     send_back; // the laptop asked for the last clip's audio instead of sending a clip
@@ -152,7 +152,7 @@ inline void ClipBytes(uint8_t *bytes, uint32_t *length)
 }
 
 // Starts accepting clips into the given memory: features hold kCqtBins floats a frame
-// and audio kHop samples a frame. A clip sent as features may have at most
+// and audio kHop samples a frame. A clip sent as a spectrogram may have at most
 // feature_frames frames when that is given and fewer. Without a features buffer only
 // audio is taken. Call it after EnableRemoteFlash().
 inline void ListenForClips(float *features, int16_t *audio, size_t room_frames, size_t feature_frames = 0)

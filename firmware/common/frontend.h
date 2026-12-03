@@ -7,7 +7,7 @@
 #include "chordformer.h"
 #include "frontend_tables.h"
 
-// The audio front end: turns a clip of audio into the network's input features.
+// The audio front end: turns a clip of audio into the spectrogram, the network's input.
 //
 // It computes what librosa's hybrid_cqt computes in the thesis repo, with the
 // numbers librosa itself uses (frontend_tables.h): 288 bins, 36 to the octave,
@@ -17,7 +17,7 @@
 // lower for each (see decoder.h).
 //
 // The audio is taken a sample at a time, so the work is spread over the clip and
-// only the features are kept. Eight signals are followed: the audio, and the
+// only the spectrogram is kept. Eight signals are followed: the audio, and the
 // audio with its sample rate halved once, twice, and so on, seven times. The top
 // 50 bins come from an FFT of the audio. Each octave below comes from an FFT of
 // one of the halved signals. The lower the octave the lower the rate, so every
@@ -313,7 +313,7 @@ inline void PushAudio(Frontend &fe, const int16_t *samples, size_t count)
 
 // A sample between -1 and 1 as the 16-bit whole number that PushAudio takes. Anything
 // louder is cut off at the ends of that range. Recorded sound goes through this, so
-// a clip's features depend only on 16-bit samples that can be kept and compared.
+// a clip's spectrogram depends only on 16-bit samples that can be kept and compared.
 inline int16_t Sample16(float sample)
 {
     float scaled = sample * 32768.0f;
@@ -390,7 +390,7 @@ inline int TuningOf(const float *features, size_t frames, size_t stride)
     return 0;
 }
 
-// Ends the clip: the features become decibels below the clip's loudest value.
+// Ends the clip: the spectrogram becomes decibels below the clip's loudest value.
 inline void FinishClip(Frontend &fe)
 {
     // Step 1: let silence follow the clip until every frame is complete. Signal by

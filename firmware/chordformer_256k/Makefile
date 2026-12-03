@@ -1,4 +1,4 @@
-# The 256 KB build: chordformer_256k.cpp, clips of SMALL_RAM_SECONDS seconds as audio, the front
+# The 256 KB program: chordformer_256k.cpp, clips of SMALL_RAM_SECONDS seconds as audio, the front
 # end writing into the network's stream, one arena for every stage's scratch sized for the model
 # it is made for (TINY_ARENA_FLOATS: tools/laptop/tiny_check.cpp prints what a model needs), the model
 # read in place from the QSPI flash. Flash it as tools/flash.sh chordformer_256k.
@@ -10,7 +10,7 @@ CPP_SOURCES = chordformer_256k.cpp
 APP_TYPE = BOOT_QSPI
 
 # The data file goes where firmware/chordformer puts it. The default is the model this build is sized
-# for: the smallest one, with its floats in 32 bits. models/full, the other build's default, reads every
+# for: the smallest one, with its floats in 32 bits. models/full, the main program's default, reads every
 # frame, and this program refuses it when it starts.
 DATA ?= ../../models/distilled_prune_93.75_conv75_heads75_rank24_mrank24_every4_3bit_cut9_packed/data.bin
 DATA_ADDRESS = 0x90100000

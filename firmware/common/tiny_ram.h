@@ -4,7 +4,7 @@
 #include "chordformer.h"
 #include "decoder.h"
 
-// The network and the decoder for the 256 KB build (firmware/chordformer_256k): the same numbers as
+// The network and the decoder for the 256 KB program (firmware/chordformer_256k): the same numbers as
 // RunModel, RunOutput and DecodeChords, in less memory. Ideas from MCUNet's TinyEngine and from MCUNetV2:
 //
 // - Memory planned for the model loaded, not for the largest one (TinyEngine): every stage's scratch
@@ -13,7 +13,7 @@
 //   whole-clip arrays of 256 numbers a frame and sizes its scratch on the stack for a model with nothing
 //   removed.
 // - Patch-based inference in time (MCUNetV2): attention's queries are made, used and dropped a piece of
-//   the clip at a time. Only the clip's keys and values stay whole (a key stands for `pool` frames). The
+//   the clip at a time. Only the clip's keys and values stay whole (a key stands for `pool` frames read). The
 //   convolution module cannot go by pieces: its group norm takes one mean over the whole clip, so its
 //   arrays stay whole, but sized for the module's own channels.
 // - Each frame's scores go to the decoder as soon as they are made, so no array holds them all. The

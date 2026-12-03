@@ -11,13 +11,13 @@
 
 using namespace daisy;
 
-// The data file (the model, the decoder's chord table and a test clip) sits at its own
+// The model file (the model, the decoder's chord table and a test clip) sits at its own
 // address in the QSPI flash. The Makefile sets the address and says which file is sent there.
 const uint8_t *const kDataInFlash = (const uint8_t *)DATA_ADDRESS;
 
-const size_t kMaxFrames       = 3456; // frames the network reads at once: 80 seconds of audio for a model that reads every frame
+const size_t kMaxFrames       = 3456; // frames read at once: 80 seconds of audio for a model that reads every frame
 const size_t kMaxClipFrames   = 4 * kMaxFrames; // frames of sound in one clip: 320 seconds, which a model that reads every 4th frame can take whole
-const size_t kMaxKeys         = 1024; // attention keys: a clip over 24 seconds needs a pool above 1
+const size_t kMaxKeys         = 1024; // attention keys: at a pool of 1, 23.8 s of sound if every frame is read, 95 s if every 4th is
 const size_t kModelRoom       = 7 * 1024 * 1024;
 const size_t kBackChords      = kMaxChords;
 const float  kFramesPerSecond = 22050.0f / 512.0f;
@@ -39,8 +39,8 @@ size_t            audio_frames;        // frames of audio in sent_audio: the las
 
 // Reading weights straight from the QSPI flash is slow, so the whole model is
 // copied into the SDRAM once. The large scratch memory, the results and the clip
-// the laptop sends, as features or as audio, live there too. The small scratch
-// memory that attention rereads for every frame stays in the chip's own RAM, which
+// the laptop sends, as a spectrogram or as audio, live there too. The small scratch
+// memory that attention rereads for every frame stays in on-chip memory, which
 // is faster. It grows with the number of attention keys, which is why that number
 // has its own limit.
 alignas(32) uint8_t DSY_SDRAM_BSS model_ram[kModelRoom];
@@ -88,7 +88,7 @@ void GiveUp(const char *message)
     }
 }
 
-// Computes a clip's features from its audio, leaving them in sent_features, and
+// Computes a clip's spectrogram from its audio, leaving it in sent_features, and
 // prints how long that took. The audio's fingerprint lets the laptop see that it
 // arrived unchanged. With a step above 1 only every step-th frame is kept, one
 // after another, and exact has every frame computed all the same, so that the
@@ -130,7 +130,7 @@ void HearAudio(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer out, size_
 }
 
 // Records a clip from the audio input, with the LED on, into sent_audio: 16-bit
-// samples at 22,050 a second, as RunFrontend takes them. The features are left
+// samples at 22,050 a second, as RunFrontend takes them. The spectrogram is left
 // for after the recording, because the board hears its own work: with the front
 // end running while the sound arrives, the noise in a silent recording is 9.5 dB
 // higher. Prints how long the recording took, how loud the input got, and whether
@@ -238,8 +238,8 @@ void ReportMemory(size_t model_bytes)
 
 // Where the multiply's time goes. Times a layer's multiply, ApplyLinear on four
 // frames, with the same weights in four places: read in place from the QSPI flash,
-// where the data file sits; in the SDRAM, where the network keeps them; in the AXI
-// SRAM, the chip's own RAM, cached like the SDRAM; and in the DTCM, which needs no
+// where the model file sits; in the SDRAM, where the network keeps them; in the AXI
+// SRAM, on-chip and cached like the SDRAM; and in the DTCM, which needs no
 // cache and never waits. The numbers come out the same each way (the fingerprints
 // say so), so the time that goes away is time spent waiting on memory. A layer is
 // cut to the rows that fit in 64 KB: still four times the data cache, so the weights
@@ -311,7 +311,7 @@ void BenchLayers(const uint8_t *flash_model)
     for(size_t i = 0; i < kBenchLayers; i++) BenchLayer(kBenchNames[i], BenchLayerOf(model, i), flash_model);
 }
 
-// Keeps every step-th frame of the features, moved up to the front, for a model
+// Keeps every step-th frame of the spectrogram, moved up to the front, for a model
 // that reads only those. Returns how many frames are left.
 size_t KeepEveryNth(float *features, size_t frames, size_t step)
 {
@@ -509,8 +509,8 @@ void RunLive(const ChordTable &table, size_t step, size_t window, size_t pool, b
 
 // Runs the test clip stored next to the model and compares the scores and the chords with
 // what PyTorch gives for the same clip. This shows the model in the flash is intact. It runs
-// float attention with one key for each frame, not the 16-bit attention that clips are run with.
-// The clip holds only the frames the model reads: every step-th frame of an excerpt.
+// float attention with one key for each frame read, not the 16-bit attention that clips are run with.
+// The clip holds only the frames the model reads: every step-th frame of its sound.
 void CheckAgainstPyTorch(const uint8_t *clip_bytes, const ChordTable &table, size_t step)
 {
     // Step 1: find the parts of the test clip, in the order tools/make_models/export_model.py writes them
@@ -585,8 +585,8 @@ int main(void)
     hw.PrintLine("ready for clips of up to %d frames and %d attention keys, of which the model reads at most %d frames", (int)kMaxClipFrames, (int)kMaxKeys, (int)kMaxFrames);
 
     // Step 3: run each clip the laptop sends. A clip that comes as audio, or is
-    // recorded here, goes through the front end first. The features' fingerprint
-    // lets the laptop see that they arrived unchanged, or that the front end
+    // recorded here, goes through the front end first. The spectrogram's fingerprint
+    // lets the laptop see that it arrived unchanged, or that the front end
     // computed what the laptop's did.
     while(1)
     {
@@ -617,7 +617,7 @@ int main(void)
         size_t frames = inbox.frames, pool = inbox.pool, shifts = inbox.shifts;
         bool   whole = inbox.whole, tuned = inbox.tuned, heard_here = inbox.record || inbox.is_audio;
 
-        // A clip whose features are computed here can have only the frames the model
+        // A clip whose spectrogram is computed here can have only the frames the model
         // reads kept, all of them computed (exact) or only those.
         size_t keep_step = heard_here && (inbox.keep_read || inbox.compute_read) ? data.step : 1;
         bool   exact     = keep_step > 1 && !inbox.compute_read;
@@ -641,7 +641,7 @@ int main(void)
         }
         if(whole) hw.PrintLine("attention on 16-bit whole numbers");
         if(shifts > 1) hw.PrintLine("averaging %d runs, on the clip slid by semitones", (int)shifts);
-        size_t kept = FramesKept(frames, keep_step); // frames whose features sent_features holds
+        size_t kept = FramesKept(frames, keep_step); // frames whose bins sent_features holds
         hw.PrintLine("clip %d frames, pool %d, features %08x", (int)frames, (int)pool, (unsigned)Fingerprint(sent_features, kept * kCqtBins * sizeof(float)));
         size_t read   = keep_step > 1 ? kept : KeepEveryNth(sent_features, frames, data.step); // the frames the model reads
         int    tuning = tuned ? TuningOf(sent_features, read, kCqtBins) : 0;

@@ -1,6 +1,6 @@
 # firmware/common
 
-The chord recognizer, as C++ headers. The board programs and the laptop tools include the same files for the spectrogram, the network and the decoder, so they compute the same numbers. The last column says who includes each file.
+The chord recognizer, as C++ headers. The board programs and the laptop tools include the same files for the front end, the network and the decoder, so they compute the same numbers. The last column says who includes each file.
 
 | File | What it does | Used by |
 |---|---|---|
@@ -48,17 +48,17 @@ The low 238 bins are 6 octaves of 36 and the 22 left. A top bin is a weighted su
 
 ## chordformer.h
 
-The network: four blocks, then an output layer. The *stream* is 256 numbers for each frame the network reads, which every step adds to.
+The network: four blocks, then an output layer. The *stream* is 256 numbers for each frame read, which every step adds to.
 
 ```
-stream = the 252 bins the network reads, and 4 zeros, for each frame it reads
+stream = the 252 bins the network uses, and 4 zeros, for each frame read
 for each of 4 blocks:
     stream += 1/2 * FeedForward(stream)
     stream += Convolution(stream)        filters of 31 taps, or 9 in the models named cut9
     stream += Attention(stream)          16 heads (fewer in pruned models)
     stream += 1/2 * FeedForward(stream)
     stream  = LayerNorm(stream)
-scores = Output(stream)                  100 for each frame, in six groups
+scores = Output(stream)                  100 for each frame read, in six groups
 ```
 
 The expensive part is multiplying by the weight matrices. `ApplyMatrix` does it on whole numbers:
@@ -76,7 +76,7 @@ for each row of the matrix:
 
 The weights are 8-bit, 4-bit or 3-bit whole numbers, as the model file says.
 
-In *attention*, every frame sends out a *query* that is compared with every *key*. A key stands for `pool` neighbouring frames (one frame with a pool of 1), and carries *values*. A comparison gives a *match*, one number: the larger it is, the more of that key's values go into the frame's result. A *head* is one such comparison, on 16 numbers of its own.
+In *attention*, every frame read sends out a *query* that is compared with every *key*. A key stands for `pool` neighbouring frames read (one with a pool of 1; the board uses 4, which is 0.37 s of sound), and carries *values*. A comparison gives a *match*, one number: the larger it is, the more of that key's values go into the frame's result. A *head* is one such comparison, on 16 numbers of its own.
 
 `AddAttention16` runs when a clip asks for 16-bit attention. It averages the normalised frames that share a key and then sends the average through the matrix, so each key and its values are made once. Queries and keys become 14-bit whole numbers and values 15-bit, a match is a sum of 16 products, and the exponential comes from a table. Without that request `AddAttention` runs in 32-bit floats, as it does in the main program's check against PyTorch. It sends every frame through the matrix and averages the keys and values after, which differs only in rounding.
 
@@ -103,14 +103,14 @@ The penalty is 30, divided by N for a model that reads every N-th frame. Every s
 
 ## data_file.h
 
-`data.bin` is one file with three parts: the model, the chord table and a test clip. This header checks that it is a valid file (it starts with `TCD1` or `TCD2`) and returns addresses inside it: where each part starts in memory. Nothing is copied here. `TCD2` also says how many frames apart the model reads.
+`data.bin` is one file with three parts: the model, the chord table and a test clip. This header checks that it is a valid file (it starts with `TCD1` or `TCD2`) and returns addresses inside it: where each part starts in memory. Nothing is copied here. `TCD2` also holds the *step*: the model reads every step-th frame.
 
 ## tiny_ram.h
 
 The same network and decoder, with four changes in where numbers live:
 
 - Scratch memory is one block, an *arena*. Every stage takes a part of it and gives it back when it ends.
-- Attention works on 16 frames at a time, and only in 16-bit whole numbers.
+- Attention works on 16 frames read at a time, and only in 16-bit whole numbers.
 - Each frame's scores go straight into the decoder, so they are never stored.
 - The decoder's *back pointers* (which chord each path came from) take 9 bits each. `decoder.h` uses 16.
 

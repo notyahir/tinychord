@@ -11,7 +11,7 @@
 //
 // A file that starts with "TCD2" also says how many frames apart the frames are
 // that its model reads: a model made by tools/make_models/prune.py --every 4 reads every
-// fourth frame of the features. A "TCD1" file's model reads every frame.
+// 4th frame of the spectrogram. A "TCD1" file's model reads every frame.
 
 struct DataFile
 {
@@ -22,7 +22,7 @@ struct DataFile
     size_t         step; // the model reads every step-th frame
 };
 
-// Finds the parts of data.bin. Returns false if the bytes are not a data file,
+// Finds the parts of data.bin. Returns false if the bytes are not a model file,
 // which on the board means it has not been flashed yet.
 inline bool OpenData(const uint8_t *file, DataFile *data)
 {
