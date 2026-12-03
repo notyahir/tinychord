@@ -8,7 +8,7 @@ A file is read at 22,050 samples a second in mono and cut into clips, as the boa
 time. Each clip goes through the board's three steps (front end, network, decoder) in the same C++
 (firmware/common) built for the laptop. If the Daisy is plugged in, answers and holds the model named by
 --model, each clip's sound is also sent to it over USB and the two answers are compared frame by frame: they
-should be the same on every frame, with the board's features equal to the laptop's bit for bit. With --live
+should be the same on every frame, with the board's spectrogram equal to the laptop's bit for bit. With --live
 the board records from its line input and sends its recording back, and the laptop runs on that recording.
 
 The chords are printed, one row per chord, and saved as a .lab file. A page that plays the sound with the
@@ -49,10 +49,10 @@ from board.board_check import (FRAMES_PER_SECOND, MAX_KEYS, SHOWN, asked_for, au
                          per_frame, read_answer, run_on_board_patiently)
 from score.evaluate import ALL_BINS, HOP, REPO, SAMPLE_RATE, board_audio, build_frontend, build_runner, data_of, frame_step, frames_in, read_lab, write_lab
 
-POOL, ATTENTION = 4, "16"  # the setting every reported number uses: one attention key for 4 frames read, 16-bit attention
+POOL, ATTENTION = 4, "16"  # the setting every reported number uses: one attention key per 4 frames read (0.37 s of sound), and 16-bit attention
 
 
-# The bytes of the network in a model's data file. The file also holds the chord table and a test clip.
+# The bytes of the weights in a model file. The file also holds the chord table and a test clip.
 def network_bytes(data):
     with open(data, "rb") as file: header = file.read(24)
     return struct.unpack("<I", header[8:12])[0]
@@ -249,7 +249,7 @@ if __name__ == "__main__":
         print(flush=True)
 
         # Step 4: the board, one clip at a time: it gets the clip's sound and does the whole job itself. A
-        # live recording is already its answer, and only its features are compared.
+        # live recording is already its answer, and only its spectrogram is compared.
         if args.live is not None: intact = answer["fingerprint"] == fingerprint(np.ascontiguousarray(features[:total]).tobytes())
         elif port is not None:
             board = []
@@ -269,7 +269,7 @@ if __name__ == "__main__":
     if board is not None:
         same = sum(a == b for a, b in zip(laptop, board))
         write_lab(from_frames(board, args.start), args.out / f"{name}.board.lab")
-        print(f"The board: the same chord as the laptop on {same} of {total} frames; its front end gave {'the same features, bit for bit' if intact else 'DIFFERENT features'}.")
+        print(f"The board: the same chord as the laptop on {same} of {total} frames; its front end gave {'the same spectrogram, bit for bit' if intact else 'a DIFFERENT spectrogram'}.")
         print(f"It took {board_ms / 1000:.1f} s for {seconds:.1f} s of sound: {board_ms / 1000 / seconds:.2f} s per second of audio, sound to chords.")
         facts.append(f"The board gave the same chord as the laptop on {same} of {total} frames, in {board_ms / 1000 / seconds:.2f} s per second of audio.")
         if same == total: strips = [{"name": "board", "rows": rows}]

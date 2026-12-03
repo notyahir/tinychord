@@ -10,7 +10,7 @@ One folder for each model, and one file in it that the board reads: `data.bin`. 
 | `distilled_prune_93.75_conv75_heads75_rank32_mrank32_every4_4bit_packed_half` | 0.25 MB | 0.25 MB | 0.41 MB |
 | `distilled_prune_93.75_conv75_heads75_rank24_mrank24_every4_3bit_cut9_packed_half` | TinyChord-0.17MB | 0.17 MB | 0.34 MB |
 | `distilled_prune_93.75_conv75_heads75_rank24_mrank24_every4_3bit_cut9_packed` | the model of TinyChord-256KB-5s, floats in 32 bits | 0.23 MB | 0.39 MB |
-| `full` | ChordFormer as released, one fold, 8-bit weights | 6.38 MB | 7.00 MB |
+| `full` | ChordFormer as released (the first released copy), 8-bit weights | 6.38 MB | 7.00 MB |
 
 A whole file is larger than the weights because it also holds the 301 chords and a test clip that the board checks itself against.
 
@@ -20,8 +20,8 @@ A *tap* is one weight of a filter: a filter makes each output a weighted sum of 
 
 | Part | Meaning |
 |---|---|
-| `distilled` | Trained to answer as the five released copies do together |
-| `every4` | Reads one frame in four. The 31-tap filters of the released model are folded for that rate (nine taps not zero), and training starts from them and fills the other taps too |
+| `distilled` | Trained to give the average answer of the five released copies |
+| `every4` | Reads every 4th frame. The 31-tap filters of the released model are folded for that rate (nine taps not zero), and training starts from them and fills the other taps too |
 | `prune_75_conv25_heads50` | 75% of feed-forward units, 25% of convolution channels and 50% of attention heads removed |
 | `rank32`, `mrank32` | Feed-forward last matrices, and the other big matrices, as two thin ones of rank 32. A matrix too small to gain from that stays whole |
 | `4bit`, `3bit`, `packed` | Bits for each weight, and stored packed |

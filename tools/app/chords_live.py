@@ -119,7 +119,7 @@ def listen(process):
             arrived += len(samples)
 
 
-# One chord name per frame for a stretch of sound, by the board's code on the laptop, and its features.
+# One chord name per frame for a stretch of sound, by the board's code on the laptop, and its spectrogram.
 def chords_in(samples, folder, runner, frontend, data, shifts):
     frames = len(samples) // HOP
     audio_file, feature_file, lab = Path(folder) / "window.s16", Path(folder) / "window.f32", Path(folder) / "window.lab"
@@ -203,13 +203,13 @@ def daisy_live(args, data, port, window_s):
         chords, _, _, prints = run_on_laptop(runner, data, clip, POOL, ATTENTION, folder, args.shifts)
     ours, theirs = per_frame(chords, count), per_frame(last["chords"], count)
     same = sum(a == b for a, b in zip(ours, theirs))
-    if last["quiet"]: same, prints, last["prints"] = count, [], []  # a window the Daisy called silent was not run: only its sound and features compare
+    if last["quiet"]: same, prints, last["prints"] = count, [], []  # a window the Daisy called silent was not run: only its sound and spectrogram compare
     intact = last["fingerprint"] == fingerprint(np.ascontiguousarray(clip[::step]).tobytes()) and last.get("audio_fingerprint") == fingerprint(heard.tobytes())
     hops = [b - a for a, b in zip(ends, ends[1:])]
     loud = 20 * np.log10(max(float(np.sqrt(np.mean((heard / 32768.0) ** 2))), 1e-9))
     print(f"\n{windows} windows." + (f" A new answer every {sum(hops) / len(hops):.2f} s of sound (from {min(hops):.2f} to {max(hops):.2f})." if hops else ""))
-    if last["quiet"]: print(f"The last window was silence to the Daisy, so no chords to compare; its sound and features are {'bit for bit what the laptop computes' if intact else 'DIFFERENT'}. Its sound was at {loud:.1f} dB of full scale.")
-    else: print(f"The last window, checked on the laptop: the same chord on {same} of {count} frames; sound and features {'bit for bit' if intact else 'DIFFERENT'}; "
+    if last["quiet"]: print(f"The last window was silence to the Daisy, so no chords to compare; its sound and spectrogram are {'bit for bit what the laptop computes' if intact else 'DIFFERENT'}. Its sound was at {loud:.1f} dB of full scale.")
+    else: print(f"The last window, checked on the laptop: the same chord on {same} of {count} frames; sound and spectrogram {'bit for bit' if intact else 'DIFFERENT'}; "
                 f"the numbers first differ {first_difference(prints, last['prints'])}. Its sound was at {loud:.1f} dB of full scale.")
 
 
@@ -281,7 +281,7 @@ if __name__ == "__main__":
         print(state["what"])
         server = serve(args.port, not args.no_open)
 
-        # Step 3: again and again: the window that ends now, through the model, onto the page and the terminal
+        # Step 3: again and again: the window that ends now, through the board's code, onto the page and the terminal
         try:
             silent_since, done = time.time(), 0
             while True:
@@ -312,7 +312,7 @@ if __name__ == "__main__":
                     same, intact = sum(a == b for a, b in zip(names, board)), answer["fingerprint"] == fingerprint(np.ascontiguousarray(features).tobytes())
                     work = (answer["frontend_ms"] + answer["network_ms"] + answer["decoder_ms"]) / 1000
                     update.update(rows=from_frames(board, 0.0), now=board[-1],
-                                  board=f"The board: the laptop's chord on {same} of {frames} frames, features {'bit for bit' if intact else 'DIFFERENT'}; {work:.1f} s of work for {frames / FRAMES_PER_SECOND:.0f} s of sound, {exchange_s:.1f} s with the sending.")
+                                  board=f"The board: the laptop's chord on {same} of {frames} frames, spectrogram {'bit for bit' if intact else 'DIFFERENT'}; {work:.1f} s of work for {frames / FRAMES_PER_SECOND:.0f} s of sound, {exchange_s:.1f} s with the sending.")
                 update["took"] = time.time() - began
                 state.update(update)
                 recent = "  ".join(label for _, _, label in state["rows"][-6:])

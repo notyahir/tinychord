@@ -40,7 +40,7 @@ Run them from the top of the repository with the Python from step 1, here `$PY`.
 | Run the same clips on the board and the laptop and compare | `$PY -I tools/board/board_check.py ireal_held --clips 4 --clip-seconds 80 --pool 4 --features board --attention 16 --model distilled_every4` | yes |
 | Score a dataset on the laptop | `$PY -I tools/score/evaluate.py ireal_held --versions --models distilled_every4 --clip-seconds 80 --pool 4 --features board --attention 16 --decode clip` | no |
 
-The options in the last line are the setting the board uses: 80 s clips, one attention key for every 4 frames it reads, the board's own spectrogram, 16-bit attention, and decoding clip by clip. A results file is named after them.
+The options in the last line are the setting the board uses: 80 s clips, a pool of 4 (one attention key per 4 frames read, 0.37 s of sound), the board's own front end, 16-bit attention, and decoding clip by clip. A results file is named after them.
 
 The second and third need the two folders below. `evaluate.py` writes over the results file of its setting, and a run with different models or fewer recordings will replace the one in this repository. Work in a copy.
 
@@ -51,6 +51,6 @@ JSIR is our test set. Do not tune on it.
 TinyChord reads two more folders, and never writes to them. [`tools/paths.py`](../tools/paths.py) says where it looks.
 
 - `TINYCHORD_THESIS`: the repository of the jazz chord recognition thesis this project builds on. It has the scorer and the audio and labels of JSIR and iReal.
-- `TINYCHORD_RELEASED`: ChordFormer as released, with its five trained models and its source. `TINYCHORD_TEST_CLIP` is one short sound file, the test clip that goes into every model file.
+- `TINYCHORD_RELEASED`: ChordFormer as released, with its five released copies and its source. `TINYCHORD_TEST_CLIP` is one short sound file, the test clip that goes into every model file.
 
 GuitarSet (2.1 GB, from [Zenodo](https://zenodo.org/records/3371780)) goes in `data/guitarset/`, with its `annotation` and `audio_mono-pickup_mix` folders. Run `tools/score/guitarset_labels.py` first.

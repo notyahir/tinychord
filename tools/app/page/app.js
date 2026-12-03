@@ -248,8 +248,8 @@ function drawLive(s) {
   ["source", "window"].forEach(id => $(id).querySelectorAll("button").forEach(button => button.disabled = !!s.running || (button.dataset.value === "daisy" && known && !known.board.connected)));
   $("input").disabled = !!s.running;
   $("live-note").textContent = s.error || s.note || "";
-  const check = s.check ? (s.check.quiet ? `The last window was silence to the Daisy; its sound and features are ${s.check.intact ? "bit for bit what this laptop computes" : "<b>different</b> from this laptop’s"}.`
-    : `The Daisy’s last window, run again on this laptop: the same chord on ${s.check.same} of ${s.check.frames} frames, sound and features ${s.check.intact ? "bit for bit" : "<b>different</b>"}.`) : "";
+  const check = s.check ? (s.check.quiet ? `The last window was silence to the Daisy; its sound and spectrogram are ${s.check.intact ? "bit for bit what this laptop computes" : "<b>different</b> from this laptop’s"}.`
+    : `The Daisy’s last window, run again on this laptop: the same chord on ${s.check.same} of ${s.check.frames} frames, sound and spectrogram ${s.check.intact ? "bit for bit" : "<b>different</b>"}.`) : "";
   const daisy = s.source === "daisy";
   facts("live-facts", s.windows ? [
     ["Listening to", esc(s.where)],
@@ -342,10 +342,10 @@ function show(result, final) {
   const clips = Math.ceil(result.seconds / result.clip_seconds);
   facts("rec-facts", [
     ["Length", `${clock(result.seconds)}, ${result.rows.filter(row => row[2] !== "N").length} chords named`],
-    result.live ? ["How it was named", esc(result.live)] : ["Heard as", `${clips} clip${clips > 1 ? "s" : ""} of up to ${result.clip_seconds} s, each decoded by itself, as the board hears music` + (result.shifts > 1 ? `; ${result.shifts} transpositions averaged` : "")],
+    result.live ? ["How it was named", esc(result.live)] : ["Heard as", `${clips} clip${clips > 1 ? "s" : ""} of up to ${result.clip_seconds} s, each decoded by itself, as the board hears music` + (result.shifts > 1 ? `; ${result.shifts} shifts averaged` : "")],
     result.laptop_seconds ? ["This laptop, the board’s code", `${result.laptop_seconds.toFixed(2)} s: ${(result.seconds / result.laptop_seconds).toFixed(0)} times faster than the sound`] : null,
     board && board.used ? ["The Daisy, by itself", `${board.seconds.toFixed(1)} s: ${board.rtf.toFixed(2)} s per second of sound, ${(1 / board.rtf).toFixed(1)} times faster than real time`] : null,
-    board && board.used ? ["The two answers", `The Daisy named the laptop’s chord on ${board.same.toLocaleString()} of ${board.frames.toLocaleString()} frames; its features are ${board.intact ? "the laptop’s, bit for bit" : "<b>different</b> from the laptop’s"}`] : null,
+    board && board.used ? ["The two answers", `The Daisy named the laptop’s chord on ${board.same.toLocaleString()} of ${board.frames.toLocaleString()} frames; its spectrogram is ${board.intact ? "the laptop’s, bit for bit" : "<b>different</b> from the laptop’s"}`] : null,
     board && !board.used ? ["The Daisy", `Not used: ${esc(board.why)}`] : null,
     !board && !final && !result.live ? ["The Daisy", "Working"] : null,
     ["Kept in", `eval/own/${esc(result.id)}/`],
