@@ -12,6 +12,8 @@ labels and is never written to; its own predictions are scored as five_folds_who
   guitarset_comp         GuitarSet's 180 accompaniment takes, one acoustic guitar, against the lead sheet
   guitarset_solo         its 180 solo takes, against the accompaniment's lead sheet, which is not in the audio
   guitarset_comp_played  guitarset_comp's predictions, against the chords worked out from the notes played
+  osu2017                139 pop, anime and game songs from osu!. A model distilled with --pop N heard the first N
+                         (tools/make_models/distill.py), so score it on the others; no other model was trained on any
 
 Options. Several values can be given to most, and every combination is run. From --pool on: board's code only.
   --versions V ...         default all three of VERSIONS below; with nothing after it, only the --models
@@ -45,7 +47,7 @@ import numpy as np
 from paths import RELEASED, REPO, SOURCE, THESIS
 
 GUITARSET_AUDIO = REPO / "data/guitarset/audio_mono-pickup_mix"
-DATASETS = ["ireal", "ireal_fit", "ireal_held", "jsir", "guitarset_comp", "guitarset_solo", "guitarset_comp_played"]
+DATASETS = ["ireal", "ireal_fit", "ireal_held", "jsir", "guitarset_comp", "guitarset_solo", "guitarset_comp_played", "osu2017"]
 SHARED = {"ireal_fit": "ireal", "ireal_held": "ireal", "guitarset_comp_played": "guitarset_comp"}  # datasets that score another dataset's predictions
 SAMPLE_RATE, HOP = 22050, 512
 FIRST_BIN, NUM_BINS, ALL_BINS = 18, 252, 288  # the model reads 252 of the CQT's 288 bins, from bin 18. Feature files hold all 288.
@@ -85,6 +87,7 @@ def recordings_of(dataset):
     if dataset.startswith("ireal"): found = [(xml.parent.name, xml.with_suffix(".wav")) for xml in sorted((THESIS / "data/iRealPro").glob("*/*.musicxml"))]
     if dataset == "jsir": found = [(flac.stem, flac) for flac in sorted((THESIS / "data/JSIR/audio").glob("*.flac"))]
     if dataset.startswith("guitarset"): found = [(wav.name[:-len("_mix.wav")], wav) for wav in sorted(GUITARSET_AUDIO.glob(f"*_{dataset.split('_')[1]}_mix.wav"))]
+    if dataset == "osu2017": found = [(mp3.stem, mp3) for mp3 in sorted((THESIS / "data/osu2017/music").glob("*.mp3"))]
     found = [(name, audio) for name, audio in found if reference_of(dataset, name).exists()]
     return found[0::2] if dataset == "ireal_fit" else found[1::2] if dataset == "ireal_held" else found
 

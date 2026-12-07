@@ -11,7 +11,8 @@ answer turned to match.
 It learns from the 20 ireal_fit tunes (the iReal Pro audio and three MIDI renders of each, from the thesis
 repo) and every GuitarSet take of players 0 to 3. The 20 ireal_held tunes and the comp takes of GuitarSet
 players 4 and 5 are held out, to choose which pass of the training to keep. JSIR, the test set, is never
-read: nothing is trained or chosen on it.
+read: nothing is trained or chosen on it. With --pop N it also learns from the audio of the first N songs of
+osu2017, in the order of their file names. Their chord labels are not read.
 
   --every N    the student reads every N-th frame (default 4)
   --passes P   how many times the training clips are gone through (default 20)
@@ -21,6 +22,7 @@ read: nothing is trained or chosen on it.
                the student starts smaller, with these shares of its parts removed as tools/make_models/prune.py does
   --bits B     below 8: the student learns with its big matrices rounded to B bits, as the export stores them
   --packed     with --bits 4 or 3: store the weights packed (see tools/make_models/export_model.py)
+  --pop N      also learn from the audio of the first N osu2017 songs (the name gets _pop<N>)
   --name NAME  write the student to models/NAME instead of the name below
   The other options are explained by --help.
 
@@ -50,11 +52,12 @@ SHIFTS = range(-5, 7)         # semitones a clip's spectrogram is slid by in tra
 RENDERS = ["full", "nobass", "pianoonly"]  # the MIDI renders of each iReal tune that are used
 
 
-# The recordings to learn from and the recordings held out, as (name, audio file) lists.
-def recordings():
+# The recordings to learn from and the recordings held out, as (name, audio file) lists. With `pop`, the first
+# `pop` songs of osu2017 are learned from too; a model that did must not be scored on those songs.
+def recordings(pop=0):
     fit, held = recordings_of("ireal_fit"), recordings_of("ireal_held")
     guitar = recordings_of("guitarset_comp") + recordings_of("guitarset_solo")
-    train = fit + [(f"{name} {render}", THESIS / "renders/ireal_midi" / render / f"{name}.wav") for name, _ in fit for render in RENDERS]
+    train = fit + recordings_of("osu2017")[:pop] + [(f"{name} {render}", THESIS / "renders/ireal_midi" / render / f"{name}.wav") for name, _ in fit for render in RENDERS]
     train += [(name, audio) for name, audio in guitar if name[:2] in ("00", "01", "02", "03")]
     held += [(name, audio) for name, audio in recordings_of("guitarset_comp") if name[:2] in ("04", "05")]
     return [(name, audio) for name, audio in train if Path(audio).exists()], held
@@ -367,6 +370,7 @@ if __name__ == "__main__":
     parser.add_argument("--match-features", type=float, default=0.0, help="also match a full distilled model's stream after each block, with this weight")
     parser.add_argument("--feature-teacher", help="with --match-features: the kept student (eval/cache/students/NAME.pt) whose stream is matched, a full-width model")
     parser.add_argument("--seed", type=int, default=0, help="the random seed for the order of the clips and the semitones they are slid by (the name gets _seed<N> when not 0)")
+    parser.add_argument("--pop", type=int, default=0, help="also learn from the audio of the first this many osu2017 songs, by file name; no labels are read (the name gets _pop<N>)")
     parser.add_argument("--name")
     args = parser.parse_args()
     if args.packed and args.bits not in (3, 4): parser.error("--packed stores 4-bit weights two to a byte, or 3-bit weights 32 to three words: give --bits 4 or 3 with it")
@@ -383,7 +387,7 @@ if __name__ == "__main__":
     # Step 1: what the teacher says about every clip, made once and kept
     folder = REPO / "eval/cache" / f"distill_every{args.every}"
     folder.mkdir(parents=True, exist_ok=True)
-    train_recordings, held_recordings = recordings()
+    train_recordings, held_recordings = recordings(args.pop)
     print(f"{len(train_recordings)} recordings to learn from, {len(held_recordings)} held out, on {args.device}", flush=True)
     train, held = clips_of(train_recordings, folder, args.every, args.device), clips_of(held_recordings, folder, args.every, args.device)
     seconds = lambda clips: sum(len(x) for x, _ in clips) * args.every * HOP / SAMPLE_RATE
@@ -453,7 +457,7 @@ if __name__ == "__main__":
     student = student.to("cpu").eval()
     if args.sparsity: keep_pruned(student)
     if args.bits < 8: round_while_learning(student, args.bits, on=False)
-    name = args.name or "distilled_" + (model_name(args.feed_forward, args.convolution, args.heads, no_attention=args.no_attention, rank=args.rank, matrix_rank=args.matrix_rank) + "_" if smaller else "") + f"every{args.every}" + (f"_k{args.kernel}" if args.kernel else "") + ("" if args.bits == 8 else f"_{args.bits}bit") + ("_fitted" if args.fitted else "") + (f"_{''.join(args.low_groups)}{args.low_bits}" if low else "") + (f"_sparse{round(100 * args.sparsity)}" if args.sparsity else "") + ("_linattn" if args.linear_attention else "") + ("_foldnorms" if args.fold_norms else "") + (f"_seed{args.seed}" if args.seed else "") + ("_packed" if args.packed else "")
+    name = args.name or "distilled_" + (model_name(args.feed_forward, args.convolution, args.heads, no_attention=args.no_attention, rank=args.rank, matrix_rank=args.matrix_rank) + "_" if smaller else "") + f"every{args.every}" + (f"_k{args.kernel}" if args.kernel else "") + ("" if args.bits == 8 else f"_{args.bits}bit") + ("_fitted" if args.fitted else "") + (f"_{''.join(args.low_groups)}{args.low_bits}" if low else "") + (f"_sparse{round(100 * args.sparsity)}" if args.sparsity else "") + ("_linattn" if args.linear_attention else "") + ("_foldnorms" if args.fold_norms else "") + (f"_pop{args.pop}" if args.pop else "") + (f"_seed{args.seed}" if args.seed else "") + ("_packed" if args.packed else "")
     low_levels = {n: 2 ** (args.low_bits - 1) - 1 for n in rounded_names(student) if group_of(n) in args.low_groups} if low else None
     export(student, REPO / "models" / name, args.bits, args.every, args.packed, fitted=args.fitted, low=low_levels)
 
