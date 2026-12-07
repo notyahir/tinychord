@@ -6,17 +6,20 @@ The main program for the Daisy Pod, in one file: `chordformer.cpp`. It uses SDRA
 
 ```
 start:
-    set the clock to 480 MHz, wait for the USB port to be opened
+    set the clock to 480 MHz, look for a screen
+    with a computer on the USB socket: wait for a program on the laptop to open the USB port
     find data.bin in flash, copy the model to SDRAM, load the chord table
     check itself: run the stored test clip and compare the scores and chords with PyTorch's
     print "ready for clips ..."
+    with no computer on the USB socket: start "live" by itself (see below)
 
 repeat forever:
     wait for a message from the laptop (see clip_inbox.h)
     "clip"   -> a clip as a spectrogram: run the network, decode, print
     "audio"  -> a clip as sound:         run the front end, then the same
     "record" -> record from the audio input, then the same
-    "live"   -> listen without stopping, and print the chords of the last few seconds, again and again
+    "live"   -> listen without stopping, and print the chords of the last few seconds, again and again.
+                The chord sounding now goes onto the two lights and the screen
     "stop"   -> end "live"
     "heard"  -> send back the sound of the last clip
     "memory" -> print the model's checksum, and how far each buffer and the stack were used
@@ -28,6 +31,39 @@ at any moment, also while a clip runs:
 ```
 
 Running a clip prints the time each stage took, the *fingerprints* and the chords. A fingerprint is a 32-bit number worked out from a block of bytes; the laptop compares its own with the board's to check that both got the same numbers. There are eight for a clip sent as a spectrogram, and nine for a clip of sound (the sound itself is the ninth).
+
+## The screen
+
+A Pod can have a 0.96 inch OLED screen wired to it: 128 by 64 pixels, an SSD1306 controller, I2C.
+
+| Screen | Daisy Pod |
+|---|---|
+| SCL | D11 |
+| SDA | D12 |
+| VCC | 3V3 digital |
+| GND | GND |
+
+The program looks for the screen once, at the start, and prints `screen found ...` or `no screen found`. A Pod with no screen runs as before.
+
+| When | The screen says |
+|---|---|
+| At power on | Starting |
+| With a computer on the USB socket, until a program on the laptop opens the USB port | Waiting, for the laptop |
+| While the model is copied and checked | Checking, the model |
+| Between clips | Ready |
+| While a clip is worked on | Working, and the clip's length. Recording while the board records it |
+| Live | Listening, then the chord at the end of each window in large letters, with the window's length under it. No chord when the model names none or the input is quiet |
+| The program cannot go on | Stopped, see the laptop |
+
+The top line names the model as the main README does, `TinyChord-6.4MB`. A chord is written as the app writes it: the model's `C:maj` is C, `F:min7` is Fm7, `B:hdim7` is Bm7b5 and `C:maj/3` is C/E. All 301 chords come out as the app's page writes them, with # and b for the sharp and the flat.
+
+`common/chord_screen.h` holds the words and draws the picture, and `common/screen_i2c.h` sends it. Only the pages of the picture that changed are sent: a new chord changes 4 of the 8. The screen is drawn before or after the stages that print how long they ran, never inside one. For every clip the program prints `screen <chord> <name>` next to the `lights` line, and `tools/laptop/chord_screen.cpp` prints the same lines and draws the same pictures on a laptop.
+
+The program runs on a Daisy Pod with the screen. With no computer on its USB socket it started by itself, showed Listening, and named the chords of an instrument played into the line input. The same pictures are drawn on a laptop by `tools/laptop/chord_screen.cpp`.
+
+### Without a laptop
+
+A computer sets the USB port up within a second of the program's start, and the program then waits for the laptop as above. If none has done so after 3 seconds (the Pod is on a charger or a battery), the program goes on by itself: what it prints is lost, and after its check it starts live chords with the app's settings for a Daisy Pod: windows of 5 s, one attention key for every 4 frames read, attention on 16-bit whole numbers, and a front end that computes only the frames the model reads. The chord goes onto the two lights and the screen as in any live session. A laptop that turns up later can end it with "stop" and is then served as usual.
 
 ## Limits
 

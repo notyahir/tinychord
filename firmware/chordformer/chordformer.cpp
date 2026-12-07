@@ -1,4 +1,5 @@
 #include "daisy_seed.h"
+#include "usbd_def.h"
 #include "../common/remote_flash.h"
 #include "../common/clip_inbox.h"
 #include "../common/chordformer.h"
@@ -8,6 +9,7 @@
 #include "../common/compare.h"
 #include "../common/layer_bench.h"
 #include "../common/chord_lights.h"
+#include "../common/screen_i2c.h"
 
 using namespace daisy;
 
@@ -71,6 +73,12 @@ const size_t          kLiveLeast     = 86;      // frames before the first answe
 // is not run: the board works while it listens here, and its own work reaches the input
 // as a hum that the network would name as a chord (see RunLive).
 const float           kLiveQuiet     = LIVE_QUIET;
+// Live chords the board starts by itself when no computer is on its USB socket: the app's
+// settings for a Daisy Pod. Windows of 5 s, one attention key for every 4 frames read,
+// attention on 16-bit whole numbers, and a front end that computes only the frames the model reads.
+const size_t          kOwnWindow     = 215;     // frames: 5 s
+const size_t          kOwnPool       = 4;
+const uint32_t        kUsbPatience   = 3000;    // ms a computer gets to set the USB port up
 float DSY_SDRAM_BSS   live_heard[kLiveHeardRoom];
 int16_t DSY_SDRAM_BSS live_ring[kLiveRoom];
 volatile uint32_t     live_in;      // samples the codec has delivered
@@ -78,9 +86,52 @@ uint32_t              live_out;     // and how many of them the resampler has ta
 uint32_t              live_count;   // samples at 22,050 a second since live chords began
 float                 live_loudest; // the loudest sample since the last window
 
+// The Pod's screen, if it has one: firmware/common/chord_screen.h says what it shows and
+// screen_i2c.h sends it. On a Pod with no screen none of this does anything. Where a
+// stage prints how long it ran, the screen is drawn before or after it, not inside.
+Screen     screen;
+ScreenWire screen_wire;
+char       screen_top[kScreenText] = "TinyChord"; // the top line: the model, once its file is found
+
+// Shows a word for what the board is doing, and a detail in the bottom line.
+void ShowState(const char *word, const char *detail)
+{
+    if(!screen_wire.there) return;
+    DrawScreen(screen, screen_top, word, Font_11x18, detail);
+    ShowScreen(screen_wire, screen);
+}
+
+// Shows a chord in large letters, over the same detail. "No chord" is written smaller, as the words are.
+void ShowChord(const Chord &chord, const char *detail)
+{
+    if(!screen_wire.there) return;
+    char name[kScreenText];
+    WriteChordName(chord.name, name);
+    DrawScreen(screen, screen_top, name, strcmp(chord.name, "N") == 0 ? Font_11x18 : Font_16x26, detail);
+    ShowScreen(screen_wire, screen);
+}
+
+// Whether a computer is on the USB socket. A computer sets the port up within a second of
+// the program's start; a charger or a battery never does. Looks for up to `patience_ms`.
+extern "C" USBD_HandleTypeDef hUsbDeviceFS; // libDaisy's own record of the USB port
+bool ComputerOnUsb(uint32_t patience_ms)
+{
+    for(uint32_t start = System::GetNow(); System::GetNow() - start < patience_ms; System::Delay(10))
+        if(hUsbDeviceFS.dev_state == USBD_STATE_CONFIGURED) return true;
+    return false;
+}
+
+// Makes every printed line wait until a program on the laptop has taken it, as
+// StartLog(true) does, on a USB port that is already started.
+struct LaptopLog : Logger<LOGGER_INTERNAL>
+{
+    static void WaitForReader() { pc_sync_ = LOGGER_SYNC_IN; }
+};
+
 // Prints a message forever. Used when the program cannot go on.
 void GiveUp(const char *message)
 {
+    ShowState("Stopped", "see the laptop");
     while(1)
     {
         hw.PrintLine(message);
@@ -381,6 +432,11 @@ void DecodeAndPrint(const ChordTable &table, size_t frames, size_t step, size_t 
     const ChordLights now  = LightsOf(last);
     hw.PrintLine("lights %s root %d %d %d triad %d %d %d seventh %d", last.name, now.root.red, now.root.green, now.root.blue, now.triad.red,
                  now.triad.green, now.triad.blue, now.seventh);
+    // And how the screen writes that chord (firmware/common/chord_screen.h). Like the lights, the screen
+    // shows chords only while live chords run, and the line is printed for every clip.
+    char written[kScreenText];
+    WriteChordName(last.name, written);
+    hw.PrintLine("screen %s %s", last.name, written);
 }
 
 // The Pod's two lights: red, green and blue of LED 1, then of LED 2. A pin held low lights its colour.
@@ -452,6 +508,7 @@ void TakeHeard()
 // Again and again it takes the last `window` frames of sound (fewer at the start),
 // runs them as one clip through the front end, the network and the decoder, and
 // prints that clip's chords between a line "live window ..." and "clip done". The
+// chord at the window's end goes onto the Pod's two lights and its screen. The
 // sound that arrives meanwhile is kept and is in the next window, so nothing is
 // missed; the windows overlap. The board works while it listens here, which RecordClip
 // avoids: a silent input is noisier for it (see RecordClip). The last window's sound
@@ -464,6 +521,9 @@ void RunLive(const ChordTable &table, size_t step, size_t window, size_t pool, b
     heard_first_block  = true;
     light_ms           = 0;
     LightsOff();
+    char windows[kScreenText]; // the screen's bottom line: "5 s window"
+    WriteWindow(window / kFramesPerSecond, windows);
+    ShowState("Listening", windows);
     hw.SetLed(true);
     hw.StartAudio(HearLive);
     hw.PrintLine("live started: windows of up to %d frames", (int)window);
@@ -490,6 +550,7 @@ void RunLive(const ChordTable &table, size_t step, size_t window, size_t pool, b
             hw.PrintLine("live quiet: below " FLT_FMT(4), FLT_VAR(4, kLiveQuiet));
             hw.PrintLine("chord " FLT_FMT3 " " FLT_FMT3 " N", FLT_VAR3(0.0f), FLT_VAR3(frames / kFramesPerSecond));
             lights = ChordLights{};
+            ShowState("No chord", "the input is quiet");
         }
         else
         {
@@ -497,6 +558,7 @@ void RunLive(const ChordTable &table, size_t step, size_t window, size_t pool, b
             RunNetwork(sent_features + (int)kFirstBin, kCqtBins, read, pool, whole, shifts, table.head_sizes, frames / kFramesPerSecond);
             DecodeAndPrint(table, read, step, frames, shifts);
             lights = LightsOf(table.chords[picks[read - 1]]); // the chord sounding now: light 1 its root, light 2 its triad and seventh
+            ShowChord(table.chords[picks[read - 1]], windows); // and its name on the screen
         }
         hw.PrintLine("live window took %d ms", (int)(System::GetNow() - began));
         hw.PrintLine("clip done");
@@ -556,12 +618,32 @@ int main(void)
     inbox.takes_live = true;
     for(size_t i = 0; i < 6; i++) light_pins[i].Init(kLightPins[i], GPIO::Mode::OUTPUT);
     LightsOff();
-    hw.StartLog(true);
+    // The screen's first picture is sent whole, and timed.
+    StartScreen(screen_wire);
+    uint32_t screen_start = System::GetNow();
+    ShowState("Starting", "");
+    uint32_t screen_ms = System::GetNow() - screen_start;
+    // With a computer on the USB socket the program waits here until a program on the laptop
+    // opens the port, so the laptop misses no line. With none (a charger, a battery) it goes on
+    // by itself: what it prints is lost, and after the built-in check it names live chords.
+    hw.StartLog(false);
+    bool laptop = ComputerOnUsb(kUsbPatience);
+    if(laptop)
+    {
+        ShowState("Waiting", "for the laptop");
+        LaptopLog::WaitForReader();
+    }
+    if(screen_wire.there)
+        hw.PrintLine("screen found: its first picture, all %d pages, took %d ms", (int)kScreenPages, (int)screen_ms);
+    else
+        hw.PrintLine("no screen found");
 
     // Step 1: find data.bin in the flash, copy the model into the SDRAM and point the network at it
     DataFile data;
     if(!OpenData(kDataInFlash, &data)) GiveUp("no data file is in the flash. Delete build/data.flashed and run tools/flash.sh chordformer again");
     size_t model_bytes = data.model_bytes;
+    WriteModelName(model_bytes, data.step, screen_top);
+    ShowState("Checking", "the model");
     if(model_bytes > kModelRoom) GiveUp("the model is larger than the room set aside for it");
     memcpy(model_ram, data.model, model_bytes);
     if(!LoadModel(model_ram, &model, model_floats, kModelFloats)) GiveUp("the model is not the shape this code expects");
@@ -583,6 +665,18 @@ int main(void)
     // Step 2: the built-in check
     CheckAgainstPyTorch(data.clip, table, data.step);
     hw.PrintLine("ready for clips of up to %d frames and %d attention keys, of which the model reads at most %d frames", (int)kMaxClipFrames, (int)kMaxKeys, (int)kMaxFrames);
+    ShowState("Ready", "");
+
+    // With no laptop to ask for anything, the board listens to its line input and names live
+    // chords on its lights and its screen. A laptop that turns up later can end that with a
+    // stop, and is then served as usual.
+    if(!laptop)
+    {
+        RunLive(table, data.step, kOwnWindow, kOwnPool, true, 1, data.step, false);
+        ShowState("Ready", "");
+        hw.PrintLine("clip done");
+        inbox.live = inbox.stop = inbox.ready = false;
+    }
 
     // Step 3: run each clip the laptop sends. A clip that comes as audio, or is
     // recorded here, goes through the front end first. The spectrogram's fingerprint
@@ -627,12 +721,23 @@ int main(void)
             if(frames > kLiveRoom / kHop - 1 || (frames + data.step - 1) / data.step > kMaxFrames || Keys((frames + data.step - 1) / data.step, pool) > kMaxKeys)
                 hw.PrintLine("clip refused: a live window has at most %d frames", (int)(kLiveRoom / kHop - 1));
             else
+            {
                 RunLive(table, data.step, frames, pool, whole, shifts, live_step, live_step > 1 && !inbox.compute_read);
+                ShowState("Ready", "");
+            }
             hw.PrintLine("clip done");
             inbox.live = inbox.stop = inbox.ready = false;
             continue;
         }
-        if(inbox.record) RecordClip(frames);
+        char length[32];
+        int  tenths = (int)(frames * 10 / kFramesPerSecond + 0.5f); // the clip's length in tenths of a second, for the screen
+        snprintf(length, sizeof(length), "%d.%d s of sound", tenths / 10, tenths % 10);
+        if(inbox.record)
+        {
+            ShowState("Recording", length); // drawn before the recording starts: the board hears its own work
+            RecordClip(frames);
+        }
+        ShowState("Working", length);
         if(heard_here)
         {
             if(keep_step > 1) hw.PrintLine(exact ? "front end keeps only the frames the model reads" : "front end computes only the frames the model reads");
@@ -655,6 +760,7 @@ int main(void)
             RunNetwork(sent_features + (int)kFirstBin + tuning, kCqtBins, read, pool, whole, shifts, table.head_sizes, frames / kFramesPerSecond);
             DecodeAndPrint(table, read, data.step, frames, shifts);
         }
+        ShowState("Ready", "");
         hw.PrintLine("clip done");
         inbox.ready = false;
     }
