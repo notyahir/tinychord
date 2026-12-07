@@ -4,15 +4,17 @@ Everything here was done on one Mac. Nobody has tried it on another computer.
 
 ## To open the app
 
-1. Make a Python 3.11 environment and install the packages:
+Run `./chords --setup` once ([`tools/setup.sh`](../tools/setup.sh)). It does steps 1 and 2 below, without `torch`, then makes a test chord and has the model name it on your computer. On a Mac with Homebrew it installs Python 3.11 and ffmpeg if they are missing and asks macOS for the compiler. Anywhere else it says what is missing and stops. The same by hand:
+
+1. Make a Python 3.11 environment in the repository and install the packages:
 
    ```
-   python3.11 -m venv ~/tinychord-env
-   ~/tinychord-env/bin/pip install -r requirements.txt
+   python3.11 -m venv .venv
+   .venv/bin/pip install -r requirements.txt
    ```
 
-   The app does not need `torch` (the last package, and the largest), so you can delete its line for that. Set `TINYCHORD_PYTHON=~/tinychord-env/bin/python`, so that `./chords` uses this environment. Without it, `./chords` looks for a folder next to this repository that only its authors have, and then for `python3`.
-2. Install **ffmpeg** (for a laptop's sound input) and a **C++ compiler**. On a Mac, `xcode-select --install` gives the compiler. The first run compiles the board's code for the laptop.
+   The app does not need `torch` (the last package, and the largest), so you can delete its line for that. `./chords` uses `.venv` when it is there. `TINYCHORD_PYTHON` names another Python to use. With neither, `./chords` looks for a folder next to this repository that only its authors have, and then for `python3`.
+2. Install **ffmpeg** (for a laptop's sound input) and a **C++ compiler**. On a Mac, `xcode-select --install` gives the compiler. Each time the app runs it compiles the board's code for the laptop, about a second on ours.
 3. Four **model files** come with the repository: TinyChord-6.4MB, which `./chords` uses unless `--model` names another, TinyChord-0.68MB, TinyChord-0.17MB and the model the 256 KB program is made for. Each is a `data.bin` in its own folder of `models/`, for example `models/distilled_every4/data.bin`. [`models/README.md`](../models/README.md) lists all seven and how to make the other three. One of the three is ChordFormer as released. Its weights came without permission to pass them on, so we cannot post it.
 4. Run `./chords`. With `--terminal` in front of any of its arguments it prints in the terminal and opens no page: `./chords --terminal song.wav`, `./chords --terminal --live`.
 

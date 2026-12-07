@@ -16,6 +16,8 @@ eval/cable_check/
 firmware/*/build/
 tools/.flash.pid
 __pycache__/
+# The environment ./chords --setup makes.
+.venv/
 *.pyc
 .DS_Store
 eval/board_whole/

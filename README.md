@@ -231,9 +231,10 @@ The chord recognizer is in `firmware/common/`. It is compiled twice, for the boa
 
 ## Run it
 
-You need Python 3.11 with the packages of `requirements.txt`, ffmpeg and a C++ compiler. Four models come with the repository. It has only been run on a Mac. [docs/setup.md](docs/setup.md) explains installing, flashing the board, and scoring a dataset.
+`./chords --setup` gets a clone ready, once. The app needs Python 3.11 with the packages of `requirements.txt`, ffmpeg and a C++ compiler. On a Mac with Homebrew, setup installs what is missing; elsewhere it says what is missing and stops. It ends with a check: it makes a test chord and has the model name it. No board is needed: the model runs on your computer, in the board's code compiled for it. Four models come with the repository. It has only been run on a Mac. [docs/setup.md](docs/setup.md) explains the same steps by hand, flashing the board, and scoring a dataset.
 
 ```
+./chords --setup          once after cloning: install what the app needs and check it
 ./chords                  open the app in a browser
 ./chords song.wav         open it with the chords of a sound file
 ./chords --live           open it listening to the board

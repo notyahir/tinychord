@@ -1,6 +1,7 @@
 #!/bin/sh
 # TinyChord, to use: the chords of what the board hears, of the laptop's microphone, or of a recording.
 #
+#   ./chords --setup          once after cloning: installs what the app needs and checks it (tools/setup.sh)
 #   ./chords                  the app, in the browser: a Live view and a Recording view
 #   ./chords --live           the app, with the Daisy listening to its line input and naming the chords itself
 #   ./chords --mic            the app, with the laptop's sound input already running
@@ -14,13 +15,16 @@
 # tools/app/server.py is the app. The board is used when it is plugged in, answers, and no other program is using it.
 # A board running the streaming program (firmware/stream_live, in tinychord_work) works the same way: the app sees
 # which program it runs and reads its chords as they change, a step every 92.9 ms.
-# The Python to use: $TINYCHORD_PYTHON, else the ChordFormer environment beside this repository, else python3.
+# The Python to use: $TINYCHORD_PYTHON, else the environment ./chords --setup made (.venv), else the ChordFormer
+# environment beside this repository, else python3.
 here="$(cd "$(dirname "$0")" && pwd -P)"
-python="${TINYCHORD_PYTHON:-$here/../harmony_analysis/ai_experiments/ireal_validation/models/envs/chordformer/bin/python}"
+python="${TINYCHORD_PYTHON:-$here/.venv/bin/python}"
+[ -x "$python" ] || python="$here/../harmony_analysis/ai_experiments/ireal_validation/models/envs/chordformer/bin/python"
 [ -x "$python" ] || python=python3
 tools="$(dirname "$0")/tools"
 numbered() { echo "$1" | grep -q "^[0-9]"; }
 case "$1" in
+    --setup) exec sh "$tools/setup.sh" ;;
     --terminal)
         shift
         if [ "$1" = "--mic" ]; then shift; exec "$python" -I -B "$tools/app/chords_live.py" "$@"; fi
