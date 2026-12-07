@@ -4,24 +4,25 @@
 
 Run from the repo root with the board plugged in and running firmware/chordformer. The datasets are those of
 tools/score/evaluate.py. One clip from the middle of each of a few recordings runs through the same C++ network
-and decoder twice: built for the laptop (tools/laptop/run_clips.cpp), and on the board, which gets the features over
+and decoder twice: built for the laptop (tools/laptop/run_clips.cpp), and on the board, which gets the spectrogram over
 USB. Both answers are scored with the thesis repo's scorer, which is only read. Rows go to
 eval/results/<dataset>/board_check_<setting>.csv, and the chords to eval/board_check/<dataset>/<setting>/.
 
 Options:
   --clips N             default 10 recordings, spread across the dataset; --recording NAME ... names them
   --clip-seconds S      default 20. Over 23 s needs a pool above 1, or a model that reads every N-th frame.
-  --pool P              default 1: neighbouring frames that share one attention key (the board holds 1024)
+  --pool P              default 1: how many frames read share one attention key (the board holds 1024 keys).
+                        The board uses 4: with a model that reads every 4th frame, one key per 0.37 s of sound.
   --model NAME          default full: the model on the board. The laptop runs models/NAME/data.bin; if the
                         board holds another model, the numbers differ from block 1 on.
-  --features board      send the clip's audio (16-bit, 22,050 Hz): each machine computes the features with
+  --features board      send the clip's audio (16-bit, 22,050 Hz): each machine computes the spectrogram with
                         the board's front end. board_read computes only the frames the model reads, as in
                         tools/score/evaluate.py; board_kept computes every frame and keeps only those.
   --attention 16        attention's products on 16-bit whole numbers, on both machines (default float)
   --shifts N            default 1: runs per clip, on the input slid by 0, -1, +1, ... semitones, averaged
   --tuning              the input follows each clip's tuning, on both machines
   --cents C             retune each recording's sound by C cents first (33.33 is a third of a semitone sharp),
-                        so that --tuning has something to find. Needs the board's features; not with --whole.
+                        so that --tuning has something to find. Needs the board's front end; not with --whole.
   --memory              add to each row how far each of the board's buffers and its stack reached on that clip
   --tag NAME            add _NAME to the file names, which keeps an earlier run of the same setting
   --whole               every clip of every recording, in files named board_whole, scored as tools/score/evaluate.py
@@ -81,7 +82,7 @@ def open_board():
     return port
 
 
-# The same fingerprint the board computes (FNV-1a), to show that the features arrived unchanged.
+# The same fingerprint the board computes (FNV-1a), to show that the spectrogram arrived unchanged.
 def fingerprint(data):
     value = 2166136261
     for byte in data: value = ((value ^ byte) * 16777619) & 0xFFFFFFFF
@@ -94,11 +95,50 @@ def asked_for(pool, attention, shifts=1, tuning=False, kind="board"):
     return pool + (WHOLE_ATTENTION if attention == "16" else 0) + (shifts - 1) * ONE_MORE_SHIFT + (FOLLOW_TUNING if tuning else 0) + FRONT_END.get(kind, 0)
 
 
-# Sends one clip to the board, as features or, when samples are given, as audio. Returns the lines it prints
+# Sends one clip to the board, as a spectrogram or, when samples are given, as audio. Returns the lines it prints
 # back, and how many seconds the sending and the whole exchange took.
 def run_on_board(port, features, pool, attention, samples=None, shifts=1, patience=900, tuning=False, kind="board"):
     asked = asked_for(pool, attention, shifts, tuning, kind)
-    return exchange(port, (b"tinychord:clip" if samples is None else b"tinychord:audio") + struct.pack("<II", len(features), asked) + (features if samples is None else samples).tobytes(), patience)
+    if samples is None: return exchange(port, b"tinychord:clip" + struct.pack("<II", len(features), asked) + features.tobytes(), patience)
+    # Audio: the header first. firmware/chordformer_256k keeps no sound and answers "need N samples" for each piece;
+    # firmware/chordformer says nothing and takes the whole clip.
+    os.write(port, b"tinychord:audio" + struct.pack("<II", len(features), asked))
+    raw, started, text = samples.tobytes(), time.monotonic(), b""
+    while time.monotonic() - started < 0.5 and b"need " not in text:
+        if select.select([port], [], [], 0.05)[0]:
+            try: text += os.read(port, 4096)
+            except BlockingIOError: pass
+    if b"need " not in text:
+        lines, sending, took = exchange(port, raw, patience)
+        return text.decode(errors="replace").splitlines() + lines, sending, took
+    return in_pieces(port, raw, text, started, patience)
+
+
+# Sends a clip's sound to firmware/chordformer_256k the way it asks for it, a piece at a time ("need N samples"), and
+# collects what it prints until it says the clip is done. Returns the lines, and the seconds the sending and the
+# whole exchange took.
+def in_pieces(port, raw, text, started, patience):
+    at, kept = 0, b""
+    while time.monotonic() - started < patience:
+        if select.select([port], [], [], 0.5)[0]:
+            try: text += os.read(port, 65536)
+            except BlockingIOError: pass
+        while b"\n" in text:
+            line, text = text.split(b"\n", 1)
+            words = line.split()
+            if len(words) == 3 and words[0] == b"need" and words[2].startswith(b"samples"):
+                piece, sent = raw[at:at + 2 * int(words[1])], 0
+                while sent < len(piece):
+                    if not select.select([], [port], [], 2.0)[1]: continue
+                    try: sent += os.write(port, piece[sent:sent + 4096])
+                    except BlockingIOError: pass
+                at += len(piece)
+                continue
+            kept += line + b"\n"
+            if b"clip done" in line:
+                took = time.monotonic() - started
+                return kept.decode(errors="replace").splitlines(), took, took
+    sys.exit("the board did not answer within the time allowed. It printed:\n" + kept.decode(errors="replace")[-600:])
 
 
 # Sends a message to the board and collects what it prints until it says the clip is done. Returns the lines,
@@ -198,7 +238,7 @@ def read_answer(lines):
     return answer
 
 
-# Runs one clip's audio through the laptop build of the board's front end. Returns its features and the
+# Runs one clip's audio through the laptop build of the board's front end. Returns its spectrogram and the
 # milliseconds that took. With a step above 1 only every step-th frame is computed; the rest read as silence.
 def features_on_laptop(frontend, samples, folder, step=1):
     audio_file, feature_file = Path(folder) / "clip.s16", Path(folder) / "clip_frontend.f32"
@@ -304,7 +344,7 @@ if __name__ == "__main__":
     parser.add_argument("--tag")
     parser.add_argument("--cents", type=float, default=0.0)
     args = parser.parse_args()
-    if args.cents and (args.features == "recording" or args.whole): sys.exit("--cents needs the board's features (it retunes the sound) and does not go with --whole")
+    if args.cents and (args.features == "recording" or args.whole): sys.exit("--cents needs the board's spectrogram (it retunes the sound) and does not go with --whole")
     setting = (setting_name(args.clip_seconds, 0, args.pool, args.features, args.attention, args.shifts, "on" if args.tuning else "off")
                + (f"_cents_{args.cents:+g}" if args.cents else "") + ("" if args.model == "full" else f"_{args.model}") + (f"_{args.tag}" if args.tag else ""))
     data = data_of("board" if args.model == "full" else f"board_{args.model}")
@@ -330,11 +370,11 @@ if __name__ == "__main__":
     rows, wide = [], max(len(name) for name, _ in chosen) + 2
     with tempfile.TemporaryDirectory() as folder:
         runner, frontend = build_runner(folder), build_frontend(folder)
-        print(f"{'recording':{wide}s}{'start s':>9s}{'frames':>8s}{'laptop s':>10s}{'board s':>9s}{'slower':>8s}{'same chords':>14s}{'features':>10s}  numbers first differ at", flush=True)
+        print(f"{'recording':{wide}s}{'start s':>9s}{'frames':>8s}{'laptop s':>10s}{'board s':>9s}{'slower':>8s}{'same chords':>14s}{'spectrogram':>13s}  numbers first differ at", flush=True)
         for name, audio_path in chosen:
             if name in finished: continue
 
-            # Step 2: features for the whole recording, then the clip in the middle, or with --whole every
+            # Step 2: the spectrogram of the whole recording, then the clip in the middle, or with --whole every
             # clip, cut where the dataset evaluation cuts. A recording shorter than the clip length gives a
             # shorter clip, so the room for attention keys is checked per clip.
             song, features = features_of(audio_path)
@@ -347,8 +387,8 @@ if __name__ == "__main__":
                 start, frames = first / FRAMES_PER_SECOND, min(clip_frames, total - first)
                 if keys_needed(frames, frame_step(data), args.pool) > MAX_KEYS: sys.exit(f"{name}: a clip of {frames} frames needs a larger pool. The board has room for {MAX_KEYS} attention keys.")
 
-                # With the board's features, the clip's audio is cut out the same way and the laptop's front
-                # end computes them, only the frames the model reads with board_read.
+                # With the board's front end, the clip's audio is cut out the same way and the laptop's build of
+                # it computes the spectrogram, only the frames the model reads with board_read.
                 if args.features != "recording":
                     samples = board_audio(music, total)[first * HOP:(first + frames) * HOP]
                     clip, front["laptop_frontend_ms"] = features_on_laptop(frontend, samples, folder, frame_step(data) if args.features == "board_read" else 1)
@@ -361,8 +401,8 @@ if __name__ == "__main__":
                     for line in exchange(port, b"tinychord:memory", 120)[0]:
                         if line.startswith("memory "): memory[f"memory_{line.split()[1]}_bytes"] = int(line.split()[2])
 
-                # Step 4: compare the two answers frame by frame. The features' fingerprints say whether the
-                # board ran on the same features as the laptop: sent ones arrived unchanged, or its front end
+                # Step 4: compare the two answers frame by frame. The spectrogram's fingerprints say whether the
+                # board ran on the same spectrogram as the laptop: a sent one arrived unchanged, or its front end
                 # computed the same numbers. A board that kept only the frames the model reads prints the
                 # fingerprint of those.
                 answers = {"laptop": per_frame(laptop_chords, frames), "board": per_frame(board["chords"], frames)}
@@ -393,7 +433,7 @@ if __name__ == "__main__":
                 rows.append(row)
                 save_rows(rows, results, kept)
                 print(f"{name:{wide}s}{start:9.1f}{frames:8d}{laptop_network_ms / 1000:10.3f}{board['network_ms'] / 1000:9.2f}{board['network_ms'] / laptop_network_ms:8.0f}"
-                      f"{f'{same} of {frames}':>14s}{'intact' if intact else 'CHANGED':>10s}  {differs}", flush=True)
+                      f"{f'{same} of {frames}':>14s}{'intact' if intact else 'CHANGED':>13s}  {differs}", flush=True)
 
             # Step 6: with --whole, a recording's chords from all its clips, one file for each machine. The
             # board's is written last: it marks the recording as finished.
@@ -410,7 +450,7 @@ if __name__ == "__main__":
     if args.features != "recording":
         laptop_s, board_s = sum(row["laptop_frontend_ms"] for row in rows) / 1000, sum(row["board_frontend_ms"] for row in rows) / 1000
         print(f"front end time: laptop {laptop_s:.3f} s ({laptop_s / audio_s:.4f} times audio length), board {board_s:.1f} s ({board_s / audio_s:.3f} times audio length), board {board_s / laptop_s:.0f} times slower")
-        print(f"the board's front end computed the laptop's features, bit for bit, on {int(sum(row['features_intact'] for row in rows))} of {len(rows)} clips. The audio arrived unchanged on {int(sum(row['audio_intact'] for row in rows))}.")
+        print(f"the board's front end computed the laptop's spectrogram, bit for bit, on {int(sum(row['features_intact'] for row in rows))} of {len(rows)} clips. The audio arrived unchanged on {int(sum(row['audio_intact'] for row in rows))}.")
         if "board_frontend_halving_ms" in rows[0]:
             part = lambda key: sum(row[key] for row in rows) / 1000 / audio_s
             halving, frames, fft, whole = part("board_frontend_halving_ms"), part("board_frontend_frames_ms"), part("board_frontend_fft_ms"), part("board_frontend_ms")

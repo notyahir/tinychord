@@ -9,19 +9,22 @@
 
 using namespace daisy;
 
-// The 256 KB build: the memory of a clip planned the way MCUNet's TinyEngine and MCUNetV2 plan it, every
+// The 256 KB program: the memory of a clip planned the way MCUNet's TinyEngine and MCUNetV2 plan it, every
 // number the same as firmware/chordformer computes (firmware/common/tiny_ram.h; tools/laptop/tiny_check.cpp
 // checks it on the laptop).
-// - The front end writes the frames the network reads straight into the network's stream, as
-//   LoadFeatures would leave them (frontend.h, FRONTEND_STREAM): no array of features is kept.
+// - The front end writes the frames read straight into the network's stream, as
+//   LoadFeatures would leave them (frontend.h, FRONTEND_STREAM): no spectrogram array is kept.
 // - Every stage's scratch comes from one arena sized for the model this build is made for
 //   (TINY_ARENA_FLOATS in the Makefile), and attention goes a piece of the clip at a time
 //   (RunModelIntoDecoder).
 // - Each frame's scores go straight into the decoder, whose back pointers take 9 bits.
 // It takes clips as audio, sent or recorded, of up to SMALL_RAM_SECONDS seconds, one run with 16-bit
-// attention, for a model that reads every 4th frame or fewer with keys shared by 4 frames. The model is
-// read in place from the QSPI flash. The clip's audio waits in the SDRAM: it stands in for sound
-// streaming from the codec.
+// attention, for a model that reads every 4th frame or fewer at a pool of 4. The model is
+// read in place from the QSPI flash.
+//
+// Strict: nothing is kept in the SDRAM. The front end takes the clip's sound as it arrives, from the codec through
+// the small ring, or from the laptop in pieces the program asks for ("need N samples", which tools/board/board_check.py
+// answers). No sound is stored. heard, the codec's ring, holds the laptop's pieces while no recording runs.
 #ifndef TINY_STEP
 #define TINY_STEP 4 // the build holds the frames a model reading every TINY_STEP-th frame reads
 #endif
@@ -29,7 +32,7 @@ using namespace daisy;
 #define TINY_TEXT(x) TINY_TEXT_OF(x) // a number from the build's settings as text, for a message
 const uint8_t *const kDataInFlash   = (const uint8_t *)DATA_ADDRESS;
 const size_t         kMaxClipFrames = (size_t)(SMALL_RAM_SECONDS * 22050.0 / 512.0) + 1; // frames of sound in one clip
-const size_t         kMaxFrames     = (kMaxClipFrames + TINY_STEP - 1) / TINY_STEP;     // the frames the network reads
+const size_t         kMaxFrames     = (kMaxClipFrames + TINY_STEP - 1) / TINY_STEP;     // the frames read
 const size_t         kMaxKeys       = (kMaxFrames + 3) / 4;                             // attention keys, one for every 4 frames read
 const size_t         kBackChords    = 304;                                              // the decoder's table holds 301 chords
 const float          kFramesPerSecond = 22050.0f / 512.0f;
@@ -51,8 +54,21 @@ float                 stream[kMaxFrames * kWidth];        // the network's strea
 float                 arena_floats[TINY_ARENA_FLOATS];    // every stage's scratch
 uint8_t               back_bits[(kMaxFrames * kBackChords * 9 + 7) / 8 + 4]; // the decoder's back pointers, 9 bits each
 uint16_t              picks[kMaxFrames];
-int16_t DSY_SDRAM_BSS sent_audio[kMaxClipFrames * kHop];  // the clip's sound, standing in for the codec's stream
 uint32_t              block_prints[kBlocks];
+
+// The clip's sound that arrives from the laptop, in pieces: the USB interrupt writes it into the codec's ring, which
+// no recording uses meanwhile.
+const size_t      kUsbPiece = 1024; // samples asked for at once
+volatile uint32_t usb_got, usb_want;
+volatile bool     strict_clip;   // the laptop has asked for a clip to be streamed
+
+// The FNV-1a fingerprint of the sound, taken a piece at a time (Fingerprint in int8_linear.h takes it whole).
+uint32_t audio_print;
+void AddToPrint(const void *data, size_t n)
+{
+    const uint8_t *p = (const uint8_t *)data;
+    for(size_t i = 0; i < n; i++) audio_print = (audio_print ^ p[i]) * 16777619u;
+}
 
 // Prints a message forever. Used when the program cannot go on.
 void GiveUp(const char *message)
@@ -64,20 +80,42 @@ void GiveUp(const char *message)
     }
 }
 
-// Computes the frames the model reads of a clip, from its audio, straight into the stream, and prints
-// how long that took. exact has every frame computed all the same, so that the clip's loudest value is
-// the usual one.
-void RunFrontend(const int16_t *audio, size_t frames, size_t step, bool exact)
+// Takes one clip's sound from the laptop in pieces, straight into the front end. Returns false if a piece stopped
+// arriving.
+bool StreamFromLaptop(size_t frames, size_t step, bool exact)
 {
-    uint32_t start = System::GetNow();
+    uint32_t work = 0;
     StartStreamClip(frontend, stream, frames, step, exact);
-    PushAudio(frontend, audio, frames * kHop);
+    audio_print = 2166136261u;
+    for(size_t done = 0, total = frames * kHop; done < total;)
+    {
+        size_t n = total - done < kUsbPiece ? total - done : kUsbPiece;
+        usb_got  = 0;
+        usb_want = n * sizeof(int16_t);
+        hw.PrintLine("need %d samples", (int)n);
+        uint32_t asked = System::GetNow();
+        while(usb_got < usb_want)
+            if(System::GetNow() - asked > 3000)
+            {
+                hw.PrintLine("clip dropped: its bytes stopped arriving");
+                usb_want = 0;
+                return false;
+            }
+        usb_want = 0;
+        uint32_t began = System::GetTick();
+        AddToPrint((const void *)heard, n * sizeof(int16_t));
+        PushAudio(frontend, (const int16_t *)heard, n);
+        work += System::GetTick() - began;
+        done += n;
+    }
+    uint32_t began = System::GetTick();
     FinishClip(frontend);
-    float seconds = (System::GetNow() - start) / 1000.0f;
-    float length  = frames / kFramesPerSecond;
-    hw.PrintLine("audio %08x", (unsigned)Fingerprint(audio, frames * kHop * sizeof(int16_t)));
+    work += System::GetTick() - began;
+    float seconds = work / (float)System::GetTickFreq(), length = frames / kFramesPerSecond;
+    hw.PrintLine("audio %08x", (unsigned)audio_print);
     hw.PrintLine("front end ran in " FLT_FMT3 " s for " FLT_FMT3 " s of audio: " FLT_FMT3 " times audio length",
                  FLT_VAR3(seconds), FLT_VAR3(length), FLT_VAR3(seconds / length));
+    return true;
 }
 
 // As in firmware/chordformer: the audio interrupt sets the codec's samples aside while a clip is recorded.
@@ -98,48 +136,56 @@ void HearAudio(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer out, size_
     }
 }
 
-// As in firmware/chordformer: records a clip from the audio input into sent_audio.
-void RecordClip(size_t frames)
+// Records a clip from the audio input straight into the front end: each sample goes through the resampler and the
+// front end while the codec's ring fills. The ring holds 43 ms, and the front end's longest burst is a few ms.
+void RecordClip(size_t frames, size_t step, bool exact)
 {
     StartResampler(resampler);
     heard_in = heard_out = 0;
     heard_first_block    = true;
     float    loudest = 0.0f;
-    size_t   kept = 0;
-    uint32_t most_waiting = 0, start = System::GetNow();
+    double   power = 0.0;
+    size_t   kept = 0, samples = 0;
+    uint32_t most_waiting = 0, lost = 0, start = System::GetNow();
+    audio_print = 2166136261u;
+    StartStreamClip(frontend, stream, frames, step, exact);
     hw.SetLed(true);
     hw.StartAudio(HearAudio);
     while(kept < frames * kHop)
     {
-        if(heard_in - heard_out > most_waiting) most_waiting = heard_in - heard_out;
         while(heard_out != heard_in && kept < frames * kHop)
         {
+            // The backlog is looked at before every sample: the front end's burst is inside this loop, so this is where it shows
+            uint32_t waiting = heard_in - heard_out;
+            if(waiting > most_waiting) most_waiting = waiting;
+            if(waiting > kHeardRoom)
+            {
+                lost += waiting - kHeardRoom; // the codec has overwritten that many
+                heard_out = heard_in - kHeardRoom;
+            }
             float sample = heard[heard_out & (kHeardRoom - 1)], resampled;
             heard_out    = heard_out + 1;
             loudest      = fmaxf(loudest, fabsf(sample));
-            if(Resample(resampler, sample, &resampled)) sent_audio[kept++] = Sample16(resampled);
+            power += (double)sample * sample;
+            samples++;
+            if(Resample(resampler, sample, &resampled))
+            {
+                int16_t one = Sample16(resampled);
+                AddToPrint(&one, sizeof one);
+                PushAudio(frontend, &one, 1);
+                kept++;
+            }
         }
     }
     hw.StopAudio();
     hw.SetLed(false);
+    FinishClip(frontend);
     float recording = (System::GetNow() - start) / 1000.0f;
     hw.PrintLine("recorded %d frames in " FLT_FMT3 " s. Loudest sample " FLT_FMT3 " of 1. Most samples waiting %d of %d",
                  (int)frames, FLT_VAR3(recording), FLT_VAR3(loudest), (int)most_waiting, (int)kHeardRoom);
-}
-
-// As in firmware/chordformer: sends the audio of the last clip back to the laptop.
-void SendAudioBack()
-{
-    hw.PrintLine("heard %d samples", (int)(audio_frames * kHop));
-    UsbHandle      usb;
-    uint8_t *const bytes = (uint8_t *)sent_audio;
-    const size_t   count = audio_frames * kHop * sizeof(int16_t);
-    for(size_t sent = 0; sent < count;)
-    {
-        size_t take = count - sent < kSendPiece ? count - sent : kSendPiece;
-        while(usb.TransmitInternal(bytes + sent, take) != UsbHandle::Result::OK) {}
-        sent += take;
-    }
+    hw.PrintLine("input rms " FLT_FMT(7) " loudest " FLT_FMT(7) " of 1 over %d samples, lost %d, peak of the spectrogram " FLT_FMT(6),
+                 FLT_VAR(7, sqrtf((float)(power / samples))), FLT_VAR(7, loudest), (int)samples, (int)lost, FLT_VAR(6, frontend.peak));
+    hw.PrintLine("audio %08x", (unsigned)audio_print);
 }
 
 // As in firmware/chordformer: how far each buffer and the stack reached since the last report, each
@@ -153,8 +199,7 @@ struct Tracked
     void       *at;
     size_t      bytes;
 };
-const Tracked kTracked[] = {{"network", stream, sizeof(stream)},   {"arena", arena_floats, sizeof(arena_floats)}, {"audio", sent_audio, sizeof(sent_audio)},
-                            {"decoder", back_bits, sizeof(back_bits)}, {"chords", picks, sizeof(picks)},        {"heard", heard, sizeof(heard)}};
+const Tracked kTracked[] = {{"network", stream, sizeof(stream)},   {"arena", arena_floats, sizeof(arena_floats)}, {"decoder", back_bits, sizeof(back_bits)}, {"chords", picks, sizeof(picks)},        {"heard", heard, sizeof(heard)}};
 
 // Fills the words from `from` up to `to` with the pattern.
 void Paint(uint32_t *from, uint32_t *to)
@@ -223,13 +268,46 @@ void RunAndDecode(const ChordTable &table, size_t read, size_t step, size_t pool
     }
 }
 
+// Runs inside the USB interrupt for every packet from the laptop that is not the flash command. A clip of sound comes
+// in pieces: after "tinychord:audio", a frame count and a pool, the laptop sends only what the program asks for.
+// Everything else goes to ClipBytes (clip_inbox.h).
+void StrictBytes(uint8_t *bytes, uint32_t *length)
+{
+    if(usb_want > 0)
+    {
+        size_t n = *length < usb_want - usb_got ? *length : usb_want - usb_got;
+        memcpy((uint8_t *)heard + usb_got, bytes, n);
+        usb_got = usb_got + n;
+        return;
+    }
+    const size_t audio = sizeof(kAudioCommand) - 1;
+    if(!inbox.ready && *length >= audio + 8 && memcmp(bytes, kAudioCommand, audio) == 0)
+    {
+        uint32_t frames, pool;
+        memcpy(&frames, bytes + audio, 4);
+        memcpy(&pool, bytes + audio + 4, 4);
+        bool     whole  = (pool & kWholeAttention) != 0, compute_read = (pool & kComputeReadFrames) != 0;
+        uint32_t shifts = (pool & (kFollowTuning - 1)) / kOneMoreShift + 1;
+        bool     tuned  = (pool & kFollowTuning) != 0;
+        pool &= kWholeAttention - 1;
+        if(frames == 0 || frames > kMaxClipFrames || pool == 0 || shifts > kMaxShifts) return;
+        inbox.frames = frames, inbox.pool = pool, inbox.whole = whole, inbox.shifts = shifts, inbox.tuned = tuned;
+        inbox.compute_read = compute_read, inbox.is_audio = true, inbox.record = inbox.live = inbox.send_back = inbox.memory = inbox.bench = false;
+        strict_clip = true;
+        inbox.ready = true;
+        return;
+    }
+    ClipBytes(bytes, length);
+}
+
 // Runs every clip the laptop sends as audio, or records one from the audio input when the laptop
 // asks, and prints its chords.
 int main(void)
 {
     hw.Init(true);
     EnableRemoteFlash();
-    ListenForClips(nullptr, sent_audio, kMaxClipFrames); // no features buffer: clips come as audio or are recorded
+    ListenForClips(nullptr, nullptr, kMaxClipFrames); // clips come as audio, in pieces, or are recorded
+    other_laptop_bytes = StrictBytes;
     hw.StartLog(true);
 
     // Step 1: find data.bin in the flash and read the model in place
@@ -241,7 +319,7 @@ int main(void)
     if(table.count > kBackChords) GiveUp("there are more chords than this program has room for");
     if(data.step < TINY_STEP) GiveUp("this build holds the frames of a model whose frame step is " TINY_TEXT(TINY_STEP) " or more");
     hw.PrintLine("clock %d Hz  model %d bytes read in place from the QSPI flash", (int)System::GetSysClkFreq(), (int)model_bytes);
-    hw.PrintLine("256 KB build: clips of up to %d s, the front end writing into the network's stream, scratch %d floats", (int)SMALL_RAM_SECONDS,
+    hw.PrintLine("256 KB strict build: clips of up to %d s, no sound kept, the front end writing into the network's stream, scratch %d floats", (int)SMALL_RAM_SECONDS,
                  (int)TINY_ARENA_FLOATS);
     if(data.step > 1) hw.PrintLine("the model reads every %d-th frame", (int)data.step);
     hw.PrintLine("test clip skipped: this build takes clips as audio only");
@@ -264,7 +342,8 @@ int main(void)
         }
         if(inbox.send_back)
         {
-            SendAudioBack();
+            hw.PrintLine("heard 0 samples");
+            hw.PrintLine("the strict build keeps no sound");
             hw.PrintLine("clip done");
             inbox.send_back = inbox.stop = inbox.ready = false;
             continue;
@@ -279,9 +358,15 @@ int main(void)
         }
         size_t frames = inbox.frames, pool = inbox.pool, step = data.step;
         bool   exact  = !inbox.compute_read;
-        if(inbox.record) RecordClip(frames);
         hw.PrintLine(exact ? "front end keeps only the frames the model reads" : "front end computes only the frames the model reads");
-        RunFrontend(sent_audio, frames, step, exact);
+        if(inbox.record)
+            RecordClip(frames, step, exact);
+        else if(!StreamFromLaptop(frames, step, exact))
+        {
+            hw.PrintLine("clip done");
+            strict_clip = inbox.stop = inbox.ready = false;
+            continue;
+        }
         audio_frames = frames;
         hw.PrintLine("attention on 16-bit whole numbers");
         size_t read = FramesKept(frames, step); // the frames the model reads, in the stream
@@ -295,6 +380,6 @@ int main(void)
         else
             RunAndDecode(table, read, step, pool, frames);
         hw.PrintLine("clip done");
-        inbox.stop = inbox.ready = false; // a stop that came while the clip ran has nothing left to stop
+        strict_clip = inbox.stop = inbox.ready = false; // a stop that came while the clip ran has nothing left to stop
     }
 }
