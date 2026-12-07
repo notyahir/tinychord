@@ -2,7 +2,7 @@
 // keyboard.
 //
 // A label is a root, a kind after a colon and a bass after a slash, as the model prints them: "F:min7",
-// "Bb:maj/3", "G:sus4(b7)". "N" is no chord and is not given to this file. The reading is the earlier page's
+// "Bb:maj/3", "G:sus4(b7)". "N" is no chord and is not given to this file. The reading is the mouse page's
 // (chordOf in app.js), written with # and b because the screen's font has no sharp or flat sign.
 
 const PITCH = { C: 0, "C#": 1, Db: 1, D: 2, "D#": 3, Eb: 3, E: 4, Fb: 4, "E#": 5, F: 5, "F#": 6, Gb: 6, G: 7, "G#": 8, Ab: 8, A: 9, "A#": 10, Bb: 10, B: 11, Cb: 11, "B#": 0 };

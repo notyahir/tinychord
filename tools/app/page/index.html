@@ -6,7 +6,7 @@
 <title>TinyChord</title>
 <!-- TinyChord's first page: a text screen of 80 by 25 characters, after the setup screen of a 1990s PC.
      font.css is the typeface, textmode.css the character grid and its bars, panel and boxes, tinychord.css
-     the chord box, keyboard, timeline and meter. main.js starts it, on the kit in tui.js. The earlier page
+     the chord box, keyboard, timeline and meter. main.js starts it, on the kit in tui.js. The mouse page
      is classic.html. The design follows a 1990s setup screen and xb-16/BIOS-Emulator-Web-Interface, none
      of whose code is here. The typeface is Perfect DOS VGA 437 by Zeh Fernando, which its author gives
      free for any use. -->
@@ -17,27 +17,30 @@
 <body>
 <main class="screen">
   <div class="textmode">
-    <header class="titlebar">TINYCHORD UTILITY</header>
-    <nav class="menubar" role="tablist"></nav>
+    <header class="topbar">
+      <nav class="menubar" role="tablist"></nav>
+      <span class="lamp"></span>
+      <span class="title">TINYCHORD</span>
+    </header>
     <div class="panel">
       <section class="pane"></section>
+      <div class="count"></div>
       <aside class="side">
+        <h2 class="heading about"></h2>
+        <div class="rule"></div>
         <p class="help"></p>
-        <dl class="keys">
-          <div><dt>&larr;&rarr;</dt><dd>Select Screen</dd></div>
-          <div><dt>&uarr;&darr;</dt><dd>Select Item</dd></div>
-          <div><dt>+-</dt><dd>Change Field</dd></div>
-          <div><dt>Enter</dt><dd>Open or Run</dd></div>
-          <div><dt>Space</dt><dd>Start or Stop</dd></div>
-          <div><dt>F1</dt><dd>General Help</dd></div>
-          <div><dt>ESC</dt><dd>Back</dd></div>
-        </dl>
+        <h2 class="heading">Keys</h2>
+        <div class="rule"></div>
+        <dl class="keys"></dl>
       </aside>
     </div>
-    <footer class="statusbar"></footer>
+    <footer class="statusbar">
+      <span class="status"></span>
+      <button class="hint"><kbd>Q</kbd> Keys and Help</button>
+    </footer>
   </div>
 </main>
-<!-- themes.js is the earlier page's: it keeps the list of that page's looks and the one chosen, which Tools
+<!-- themes.js is the mouse page's: it keeps the list of that page's looks and the one chosen, which Tools
      lists here -->
 <script src="themes.js"></script>
 <script type="module" src="main.js"></script>

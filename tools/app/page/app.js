@@ -129,10 +129,10 @@ const SEVENTH = ["", "major seventh, a bright blink", "flat seventh, a dark blin
 function lights(label) {
   const chord = chordOf(label), has = up => chord.tones.includes(up);
   const triad = !chord ? null : has(3) && has(6) ? "diminished" : has(3) ? "minor" : has(4) && has(8) ? "augmented" : has(4) ? "major" : has(5) ? "sus4" : has(2) ? "sus2" : null;
-  if (!triad) return `<span class="lights-name">Pod lights</span><i class="light off"></i><i class="light off"></i>`;
+  if (!triad) return `<span class="lights-name">Daisy Pod lights</span><i class="light off"></i><i class="light off"></i>`;
   const seventh = has(11) ? 1 : has(10) ? 2 : has(9) && triad === "diminished" ? 3 : 0, turn = chord.root * 7 % 12;  // a fifth is one step round the wheel
   const shade = levels => `rgb(${levels.map(level => Math.round(255 * (level / 8) ** (1 / 2.2))).join(",")})`;  // a level is a share of the time the light is on
-  return `<span class="lights-name">Pod lights</span><i class="light" style="--shade:${shade(WHEEL[turn])}" title="Light 1, the root: ${WHEEL_NAME[turn]}"></i>`
+  return `<span class="lights-name">Daisy Pod lights</span><i class="light" style="--shade:${shade(WHEEL[turn])}" title="Light 1, the root: ${WHEEL_NAME[turn]}"></i>`
     + `<i class="light${seventh ? " seventh-" + seventh : ""}" style="--shade:${shade(TRIAD[triad][0])}" title="Light 2, the triad: ${triad}, ${TRIAD[triad][1]}${seventh ? "; " + SEVENTH[seventh] : ""}"></i>`;
 }
 
@@ -164,17 +164,44 @@ function boxes(rows, from, to, x, width, extra) {
 // What is plugged in
 let known = null, view = "live";
 
+// A model as the README names it, as the text screen does (titled and version in screens.js): TinyChord and the
+// megabytes of its weights, then the seconds of sound it reads at once where they are given. The folder `full`
+// holds ChordFormer as its authors released it, and the streaming model has "stream" for its seconds.
+function titled(name, megabytes, seconds) {
+  if (name === "full") return "ChordFormer as released";
+  const sized = megabytes == null ? "TinyChord" : `TinyChord-${megabytes.toFixed(megabytes < 1 ? 2 : 1)}MB`;
+  return name.startsWith("stream_") ? `${sized}-stream` : seconds ? `${sized}-${seconds}s` : sized;
+}
+// The app's words with its name for the Daisy Pod turned into the page's: the app calls it "the board" where it
+// says why one cannot be used, as the terminal tools do. And its reason for no Daisy Pod, as a sentence.
+const podded = words => words.replace(/\b(the|no) board\b/g, "$1 Daisy Pod");
+const sentence = why => { const said = podded(why); return `${said[0].toUpperCase()}${said.slice(1)}.`; };
+
+// The header's line, worded as the text screen's bottom line: which model runs on which device, then what is
+// plugged in. A model "is running" while a session runs, and "will run" on a start. On the Daisy Pod it is the
+// model the Daisy Pod holds, the streaming model while it runs the streaming program. On this laptop it is the
+// streaming model for a session in steps, and the app's own otherwise. An app started before it told these
+// apart names one model.
+function nameDevice() {
+  const board = known.board, stream = known.stream, runs = session && session.running ? "is running" : "will run";
+  const [model, megabytes] = onDaisy() && board.model ? [board.model, board.model_mb] : !onDaisy() && stream && inSteps() ? [stream.model, stream.model_mb] : [known.model, known.model_mb];
+  $("device-text").textContent = onDaisy() ? `${titled(model, megabytes)} ${runs} on the Daisy Pod.`
+    : `${titled(model, megabytes)} ${runs} on this laptop. ${board.connected ? "A Daisy Pod is connected." : sentence(board.why)}`;
+}
+
 async function look() {
   known = await get("/api/status");
   const board = known.board, device = $("device");
   device.className = "device" + (board.connected ? (board.busy ? " busy" : " there") : "");
-  $("device-text").textContent = board.connected ? `Daisy Pod connected. Model ${known.model}, ${known.model_mb.toFixed(2)} MB` : `No Daisy: ${board.why}. Model ${known.model}, ${known.model_mb.toFixed(2)} MB`;
   const daisy = $("source").querySelector('[data-value="daisy"]');
   daisy.disabled = !board.connected;
   if (!board.connected && daisy.classList.contains("on")) $("source").querySelector('[data-value="laptop"]').click();
-  $("use-board").disabled = !board.connected;
-  if (!board.connected) $("use-board").checked = false;
+  // The streaming program takes no file's clips, so a file is not run on a Daisy that runs it
+  $("use-board").disabled = !board.connected || board.streaming;
+  if ($("use-board").disabled) $("use-board").checked = false;
+  $("use-board").parentElement.title = board.streaming ? "The Daisy Pod runs the streaming program, which takes no file." : "";
   $("input").innerHTML = '<option value="default">The Mac’s default input</option>' + known.inputs.map(([number, name]) => `<option value="${number}">${esc(name)}</option>`).join("");
+  hint();
 }
 
 function open(which) {
@@ -191,15 +218,31 @@ $("device").onclick = look;
 // -----------------------------------------------------------------------------------------------------------
 // Live
 const SPAN = 45;  // seconds of the session the strip shows
+const STEP_SECONDS = 2048 / 22050;  // of sound in one step of the streaming model (STEP in tools/app/server.py)
 let session = null, busy = false, drawn = "";
 const source = choice("source", value => { $("input-field").hidden = value !== "laptop"; $("window").querySelector(`[data-value="${value === "daisy" ? 5 : 20}"]`).click(); hint(); });
 const span = choice("window", () => hint());
 
+// Whether the chords come in steps: the streaming model reads no window and names a chord, final when it
+// comes, for every step of sound. A session that runs says so itself. Before one, the Daisy will if it runs the
+// streaming program, and this laptop if the app was started to stream (./chords --stream). This page does not
+// ask for either.
+const inSteps = () => session && session.running ? !!session.streaming
+  : !!known && (source() === "daisy" ? !!known.board.streaming : !!known.stream && known.stream.default && known.stream.laptop);
+const onDaisy = () => (session && session.running ? session.source : source()) === "daisy";
+
+// What the chosen source and window will do, under the controls. A source in steps has no window to choose.
+// How long the Daisy Pod takes for a window depends on its model, so the time said is the last window's own.
 function hint() {
-  const seconds = +span();
-  $("live-hint").textContent = source() === "daisy"
-    ? `The Daisy works out each window itself: about ${(0.32 * seconds).toFixed(1)} s for ${seconds} s of sound, so a new answer every ${(0.32 * seconds).toFixed(1)} s.`
-    : `This laptop runs the board’s code on the last ${seconds} s about twice a second.`;
+  const seconds = +span(), steps = inSteps();
+  const timed = session && session.windows && session.source === "daisy" && !session.streaming ? ` The last ${session.window} s window took ${session.took.toFixed(1)} s.` : "";
+  $("window-field").hidden = steps;
+  $("live-hint").textContent = steps ? (onDaisy() ? `The Daisy Pod runs the streaming program: a chord for every step of ${STEP_SECONDS.toFixed(2)} s of sound, final when it comes, about a tenth of a second later.`
+      : `This laptop runs the streaming model: a chord for every step of ${STEP_SECONDS.toFixed(2)} s of sound, final when it comes.`)
+    : source() === "daisy" ? `The Daisy Pod hears its own line input and works out each window of ${seconds} s itself. A new answer comes when one is done.${timed}`
+    : `This laptop runs the Daisy Pod’s code on the last ${seconds} s about twice a second.`;
+  $("live-caption").textContent = steps ? "The last 45 seconds. Every chord is final when it comes." : "The last 45 seconds. Solid boxes are settled; lighter ones are inside the newest window and may still change.";
+  if (known) nameDevice();  // the header follows the same choices. A click can come before the app has said what is plugged in
 }
 
 $("go").onclick = async () => {
@@ -209,7 +252,7 @@ $("go").onclick = async () => {
   else {
     $("live-note").textContent = "";
     const answer = await post("/api/live/start", {source: source(), input: $("input").value, window: +span()});
-    if (answer.error) $("live-note").textContent = answer.error;
+    if (answer.error) $("live-note").textContent = podded(answer.error);
   }
   busy = false;
 };
@@ -235,7 +278,8 @@ function drawLive(s) {
   drawn = stamp;
   const end = Math.max(s.heard, SPAN), from = end - SPAN, wide = $("live-strip").clientWidth;
   const x = t => (t - from) / SPAN * 100 + "%", width = t => t / SPAN * wide;
-  const settled = boxes(s.rows, from, end, x, width, ""), open = boxes(s.tail, from, end, x, width, " open");
+  const daisy = s.source === "daisy", steps = !!s.streaming;  // the session says itself whether it streams
+  const settled = boxes(s.rows, from, end, x, width, ""), open = boxes(s.tail, from, end, x, width, steps ? "" : " open");  // a step's chord is final
   $("live-strip").innerHTML = settled + open;
   const last = $("live-strip").lastElementChild;
   if (last && s.running) last.classList.add("on");
@@ -247,27 +291,36 @@ function drawLive(s) {
   $("go").classList.toggle("stop", !!s.running);
   ["source", "window"].forEach(id => $(id).querySelectorAll("button").forEach(button => button.disabled = !!s.running || (button.dataset.value === "daisy" && known && !known.board.connected)));
   $("input").disabled = !!s.running;
-  $("live-note").textContent = s.error || s.note || "";
-  const check = s.check ? (s.check.quiet ? `The last window was silence to the Daisy; its sound and spectrogram are ${s.check.intact ? "bit for bit what this laptop computes" : "<b>different</b> from this laptop’s"}.`
-    : `The Daisy’s last window, run again on this laptop: the same chord on ${s.check.same} of ${s.check.frames} frames, sound and spectrogram ${s.check.intact ? "bit for bit" : "<b>different</b>"}.`) : "";
-  const daisy = s.source === "daisy";
+  $("live-note").textContent = podded(s.error || s.note || "");
+  const check = s.check ? (s.check.quiet ? `The last window was silence to the Daisy Pod; its sound and spectrogram are ${s.check.intact ? "bit for bit what this laptop computes" : "<b>different</b> from this laptop’s"}.`
+    : `The Daisy Pod’s last window, run again on this laptop: the same chord on ${s.check.same} of ${s.check.frames} frames, sound and spectrogram ${s.check.intact ? "bit for bit" : "<b>different</b>"}.`) : "";
   facts("live-facts", s.windows ? [
     ["Listening to", esc(s.where)],
-    ["Worked out on", daisy ? "The Daisy Pod (STM32H750, 480 MHz), by itself" : "This laptop, running the board’s code"],
-    ["Window", `${s.window} s of sound, read again for every answer`],
-    ["Time for one window", `${s.took.toFixed(2)} s${daisy && s.work ? ` (${(s.work / Math.max(s.window, 0.01)).toFixed(2)} s per second of sound once the window is full)` : ""}`],
-    ["Heard so far", `${clock(s.heard)} in ${s.windows} windows`],
+    ["Model runs on", daisy ? "The Daisy Pod (STM32H750, 480 MHz), by itself" : "This laptop, in the Daisy Pod’s code"],
+    steps ? ["Step", `${s.window.toFixed(2)} s of sound, with a chord for each that is final when it comes`] : ["Window", `${s.window} s of sound, read again for every answer`],
+    steps ? ["Time for one step", s.work ? `${(1000 * s.work).toFixed(s.work < 0.001 ? 2 : 1)} ms for the network and the decoder, ${daisy ? "the Daisy Pod’s own mean" : "this laptop’s mean"}. The front end’s time is not in it`
+      : daisy ? "The Daisy Pod says it when listening stops" : ""]
+      : ["Time for one window", `${s.took.toFixed(2)} s${daisy && s.work ? ` (${(s.work / Math.max(s.window, 0.01)).toFixed(2)} s per second of sound once the window is full)` : ""}`],
+    ["Heard so far", `${clock(s.heard)} in ${s.windows} ${steps ? "steps" : "windows"}`],
     ["Checked against the laptop", check],
   ] : []);
   $("live-after").hidden = s.running || !s.rows.length;
   $("keep").hidden = daisy || !!s.saved;
   if (s.saved && !s.running) $("live-note").textContent = "Kept. It is in the Recording view.";
-  if (!s.running && session && session.running) look();  // the Daisy is free again
+  if (!s.running && session && session.running) look();  // the Daisy Pod is free again
 }
 
 async function pollLive() {
   try {
-    if (view === "live") { const s = await get("/api/live"); if (s.rows) { drawLive(s); session = s; } }
+    if (view === "live") {
+      const s = await get("/api/live");
+      if (s.rows) {
+        const steps = inSteps(), ran = !!(session && session.running);
+        drawLive(s);
+        session = s;
+        if (inSteps() !== steps || !!s.running !== ran) hint();  // a session that streams where the choice above says windows, or the reverse, or one that has started or ended
+      }
+    }
   } catch (error) { $("live-note").textContent = "The app has stopped. Run ./chords again."; }
   setTimeout(pollLive, 150);
 }
@@ -287,13 +340,15 @@ $("live-lab").onclick = () => {
 // -----------------------------------------------------------------------------------------------------------
 // Recording
 let shown = null, scale = 30, reference = null, watching = null;
+// The scorer's rules in the README's words, for the two it reports, and in plain ones for the rest.
+const RULES = {root: "Root", maj_or_min: "Root and major/minor", true_sevenths: "Seventh chords", mirex_majmin: "MIREX majmin", mirex_sevenths: "MIREX sevenths"};
 const audio = $("audio");
 const zoom = choice("zoom", () => layout());
 
 async function listRecordings() {
   const found = await get("/api/recordings");
   $("list").innerHTML = found.length ? found.map(item => `<li data-id="${esc(item.id)}" class="${shown && shown.id === item.id ? "on" : ""}"><p class="item-name">${esc(item.name)}</p>
-    <p class="item-sub">${clock(item.seconds).replace(/\.\d$/, "")} · ${new Date(item.created * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"})}${item.board ? " · on the Daisy" : ""}${item.reference ? " · scored" : ""}${item.live ? " · live" : ""}</p></li>`).join("")
+    <p class="item-sub">${clock(item.seconds).replace(/\.\d$/, "")} · ${new Date(item.created * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"})}${item.board ? " · on the Daisy Pod" : ""}${item.reference ? " · scored" : ""}${item.live ? " · live" : ""}</p></li>`).join("")
     : '<li class="item-sub" style="cursor:default">None yet.</li>';
   $("list").querySelectorAll("li[data-id]").forEach(item => item.onclick = () => openRecording(item.dataset.id));
 }
@@ -336,32 +391,32 @@ function show(result, final) {
   $("result").hidden = false;
   $("rec-name").textContent = result.name;
   const board = result.board;
-  $("rec-sub").textContent = `${clock(result.seconds)} of sound. Model ${result.model}, ${result.model_mb.toFixed(2)} MB.` + (result.live ? " " + result.live : "");
+  $("rec-sub").textContent = `${clock(result.seconds)} of sound. Model ${titled(result.model, result.model_mb, result.clip_seconds)}.` + (result.live ? " " + result.live : "");
   if (fresh) { audio.src = "/audio?id=" + encodeURIComponent(result.id); audio.load(); $("play").textContent = "Play"; }
   $("download").href = "/lab?id=" + encodeURIComponent(result.id);
   const clips = Math.ceil(result.seconds / result.clip_seconds);
   facts("rec-facts", [
     ["Length", `${clock(result.seconds)}, ${result.rows.filter(row => row[2] !== "N").length} chords named`],
-    result.live ? ["How it was named", esc(result.live)] : ["Heard as", `${clips} clip${clips > 1 ? "s" : ""} of up to ${result.clip_seconds} s, each decoded by itself, as the board hears music` + (result.shifts > 1 ? `; ${result.shifts} shifts averaged` : "")],
-    result.laptop_seconds ? ["This laptop, the board’s code", `${result.laptop_seconds.toFixed(2)} s: ${(result.seconds / result.laptop_seconds).toFixed(0)} times faster than the sound`] : null,
-    board && board.used ? ["The Daisy, by itself", `${board.seconds.toFixed(1)} s: ${board.rtf.toFixed(2)} s per second of sound, ${(1 / board.rtf).toFixed(1)} times faster than real time`] : null,
-    board && board.used ? ["The two answers", `The Daisy named the laptop’s chord on ${board.same.toLocaleString()} of ${board.frames.toLocaleString()} frames; its spectrogram is ${board.intact ? "the laptop’s, bit for bit" : "<b>different</b> from the laptop’s"}`] : null,
-    board && !board.used ? ["The Daisy", `Not used: ${esc(board.why)}`] : null,
-    !board && !final && !result.live ? ["The Daisy", "Working"] : null,
+    result.live ? ["How it was named", esc(result.live)] : ["Heard as", `${clips} clip${clips > 1 ? "s" : ""} of up to ${result.clip_seconds} s, each decoded by itself, as the Daisy Pod hears music` + (result.shifts > 1 ? `; ${result.shifts} shifts averaged` : "")],
+    result.laptop_seconds ? ["This laptop, the Daisy Pod’s code", `${result.laptop_seconds.toFixed(2)} s: ${(result.seconds / result.laptop_seconds).toFixed(0)} times faster than the sound`] : null,
+    board && board.used ? ["The Daisy Pod, by itself", `${board.seconds.toFixed(1)} s: ${board.rtf.toFixed(2)} s per second of sound, ${(1 / board.rtf).toFixed(1)} times faster than real time`] : null,
+    board && board.used ? ["The two answers", `The Daisy Pod named the laptop’s chord on ${board.same.toLocaleString()} of ${board.frames.toLocaleString()} frames; its spectrogram is ${board.intact ? "the laptop’s, bit for bit" : "<b>different</b> from the laptop’s"}`] : null,
+    board && !board.used ? ["The Daisy Pod", `Not used: ${esc(podded(board.why))}`] : null,
+    !board && !final && !result.live ? ["The Daisy Pod", "Working"] : null,
     ["Kept in", `eval/own/${esc(result.id)}/`],
     result.reference_error ? ["Reference", esc(result.reference_error)] : null,
   ]);
   const scored = result.reference;
   $("scores-box").hidden = !scored;
-  if (scored) $("scores").innerHTML = `<tr><th></th>${scored.rules.map(rule => `<th class="num">${esc(rule)}</th>`).join("")}</tr>` +
-    Object.entries(scored.scores).map(([machine, found]) => `<tr><td class="who">${machine === "laptop" ? "This laptop" : "The Daisy"}</td>${scored.rules.map(rule => `<td class="num">${found[rule] === null || Number.isNaN(found[rule]) ? "" : found[rule].toFixed(1)}</td>`).join("")}</tr>`).join("");
+  if (scored) $("scores").innerHTML = `<tr><th></th>${scored.rules.map(rule => `<th class="num">${esc(RULES[rule] || rule)}</th>`).join("")}</tr>` +
+    Object.entries(scored.scores).map(([machine, found]) => `<tr><td class="who">${machine === "laptop" ? "This laptop" : "The Daisy Pod"}</td>${scored.rules.map(rule => `<td class="num">${found[rule] === null || Number.isNaN(found[rule]) ? "" : found[rule].toFixed(1)}</td>`).join("")}</tr>`).join("");
   $("chordlist").innerHTML = "<tr><th>Start</th><th>End</th><th>Chord</th><th>Notes</th></tr>" + result.rows.map(([start, end, label], k) => {
     const chord = chordOf(label);
     return `<tr data-row="${k}"><td>${clock(start)}</td><td>${clock(end)}</td><td>${esc(label)}</td><td>${chord ? chord.notes.join(" ") + (chord.bassNote ? `, over ${chord.bassNote}` : "") : ""}</td></tr>`;
   }).join("");
   $("chordlist").querySelectorAll("tr[data-row]").forEach(row => row.onclick = () => { audio.currentTime = shown.rows[+row.dataset.row][0]; tick(true); });
   $("rec-caption").textContent = "The sound’s waveform over the chords the model names, on one time axis." + (result.live || clips < 2 ? "" : " Dotted lines mark where one clip ends and the next begins.")
-    + (board && board.used && !board.rows ? " The Daisy’s answer is the same on every frame, so one lane stands for both." : "")
+    + (board && board.used && !board.rows ? " The Daisy Pod’s answer is the same on every frame, so one lane stands for both." : "")
     + (scored ? " Rust marks show where the model’s root differs from the reference’s." : "") + " Click anywhere to move the playhead.";
   layout();
 }
@@ -376,7 +431,7 @@ function layout() {
   const lanes = [["Sound", "wave", ""]];
   const board = shown.board && shown.board.used;
   lanes.push([board && shown.board.rows ? "Laptop" : "Model", "chords model", boxes(shown.rows, 0, seconds, x, width, "")]);
-  if (board && shown.board.rows) lanes.push(["Daisy", "chords", boxes(shown.board.rows, 0, seconds, x, width, "")]);
+  if (board && shown.board.rows) lanes.push(["Daisy Pod", "chords", boxes(shown.board.rows, 0, seconds, x, width, "")]);
   if (shown.reference) {
     lanes.push(["Reference", "chords", boxes(shown.reference.rows, 0, seconds, x, width, "")]);
     lanes.push(["Root differs", "marks", rootsDiffer(shown.rows, shown.reference.rows, seconds).map(([a, b]) => `<i style="left:${x(a)};width:${Math.max(width(b - a), 1)}px"></i>`).join("")]);
@@ -495,7 +550,6 @@ async function watch(id) {
   showChord("live", "", "Not listening");
   showChord("rec", "", "");
   await look();
-  hint();
   if (source() === "daisy") $("window").querySelector('[data-value="5"]').click();
   pollLive();
   frame();

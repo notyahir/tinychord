@@ -2,7 +2,7 @@
 // snapshot, now and whenever something changed. No other file of the page talks to the app.
 //
 //   subscribe(fn)   fn(snapshot) now and on every change
-//   send(command)   {type: "set", key, value}   a setting: "listening", "source" or "windowSeconds"
+//   send(command)   {type: "set", key, value}   a setting: "listening", "device", "source", "windowSeconds" or "stream"
 //                   {type: "reconnect"}         look for the board again
 //                   {type: "clear"}             empty the timeline
 //                   {type: "keep"}              keep a finished laptop session as a recording
@@ -10,21 +10,27 @@
 //                   {type: "open", id}          read one recording's chords
 //                   {type: "model", name}       make this the app's model, and send it to the Daisy if it
 //                                               holds another
-//                   {type: "file", file}        work out the chords of a sound file (a File, as a drop on
-//                                               the page gives it)
+//                   {type: "program", program}  put a program on the Daisy, "streaming" or "main": it is
+//                                               flashed
+//                   {type: "file", file, reference}   work out the chords of a sound file (a File, as a
+//                                               drop on the page gives it), and score them if a .lab file
+//                                               of the right chords came with it
+//                   {type: "remove", id}        remove a recording from the list and from eval/own/
 //
 // The snapshot is what snapshot() below returns. Every time and count in it was measured by the app in this
-// session; the four facts about the board itself (POD) are the one thing here that is not asked.
+// session; the facts about the board itself (POD) are the one thing here that is not asked.
 
 const SHOWN = 45;  // seconds of the session the timeline shows
-const EVERY = 150;  // ms between two looks at the live session, as the earlier page asks
+const EVERY = 150;  // ms between two looks at the live session, as the mouse page asks
 const LAPTOP_PACE = 0.4;  // s: the laptop answers no more often than this (LaptopLive.listen in tools/app/server.py)
-const POD = { name: "Daisy Pod", chip: "STM32H750, Cortex-M7", clockMHz: 480, ramMB: 64 };  // the Daisy Seed's data sheet
-const WINDOWS = [5, 10, 20];  // seconds of sound per answer, the earlier page's three choices
+const POD = { name: "Daisy Pod", chip: "STM32H750, Cortex-M7", clockMHz: 480, sdramMB: 64, onChipMB: 1 };  // the Daisy Seed's data sheet: its two memories as the README's Terms name them
+const WINDOWS = [5, 10, 20];  // seconds of sound per answer, the mouse page's three choices
 const FIRST_WINDOW = { daisy: 5, laptop: 20 };  // what the app itself starts with (start_live in tools/app/server.py)
-// The app's two notes about silence, in words that fit the bottom line of the screen.
+const STEP = 2048 / 22050;  // s of sound in one step of the streaming model (STEP in tools/app/server.py)
+// The app's two notes about silence, in words that fit the bottom line of the screen. Its third, that the
+// Daisy Pod lost sound, fits as the app writes it.
 const SILENCE = {
-  daisy: "The Daisy hears silence. Is something plugged into its line input, and playing?",
+  daisy: "The Daisy Pod hears silence. Is its line input plugged in, and playing?",
   laptop: "The input is silent. If it is the microphone, allow it in System Settings."
 };
 
@@ -32,45 +38,81 @@ const get = async (path) => (await fetch(path)).json();
 const post = async (path, body) => (await fetch(path, { method: "POST", body: JSON.stringify(body ?? {}) })).json();
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const kindOf = (source) => (source === "daisy" ? "daisy" : "laptop");
+// The app's words with its name for the Daisy Pod turned into the page's. The app calls it "the board" where it
+// says why one cannot be used, as the terminal tools do.
+const podded = (words) => words.replace(/\b(the|no) board\b/g, "$1 Daisy Pod");
+// The app's reason for no Daisy Pod, as a sentence.
+const sentence = (why) => {
+  const said = podded(why);
+  return said && `${said[0].toUpperCase()}${said.slice(1)}.`;
+};
 
 // `watch` makes a page that only shows: it starts and stops nothing. For a second screen beside the one in
 // use.
 export function createFeed({ watch = false } = {}) {
   const listeners = [];
-  const chosen = { source: "daisy", windowSeconds: FIRST_WINDOW.daisy };
+  // source: the sound input, which says the device too. laptop: the laptop's input chosen last, for when the
+  // model runs on the laptop again. stream: a laptop input is read in steps
+  const chosen = { source: "daisy", laptop: "laptop:default", windowSeconds: FIRST_WINDOW.daisy, stream: false };
   const details = {};  // recordings read so far, by id
   let status = null, live = { rows: [], tail: [] }, recordings = [], job = null, message = null;
   let models = [], deploy = { running: false };
-  let ready = false, busy = false, stopping = false, gone = false, clearedAt = 0, said = 0, drawn = "";
+  // ending: a stop was asked for, and the app is still finishing that session. again: a start was asked for meanwhile
+  let ready = false, busy = false, starting = false, ending = false, again = false, gone = false, clearedAt = 0, said = 0, drawn = "";
 
-  const say = (title, text, tone = "") => { message = { id: ++said, title, text, tone }; };
+  // `folders`: the text is the app's own about a send, and names models by their folders
+  const say = (title, text, tone = "", folders = false) => { message = { id: ++said, title, text: podded(text), tone, folders }; };
   const emit = () => { if (ready) listeners.forEach((fn) => fn(snapshot())); };
 
   function snapshot() {
-    const running = !!live.running, onDaisy = live.source === "daisy";
+    // A session that was told to stop counts as stopped from that moment: the app may need seconds to finish it
+    const running = !!live.running && !ending, onDaisy = live.source === "daisy";
+    const queued = ending && again;
     const source = !running || kindOf(chosen.source) === kindOf(live.source) ? chosen.source : onDaisy ? "daisy" : "laptop:default";
-    const windowSeconds = running ? live.window : chosen.windowSeconds;
+    // The streaming model reads no window: it names a chord for every step of sound, and that chord is final.
+    // The Daisy Pod works so while it runs the streaming program, and a laptop input if streaming was chosen for
+    // it. A session that has answered says itself whether it streams
+    const stream = status.stream;
+    const inSteps = running && live.windows ? !!live.streaming : source === "daisy" ? status.board.streaming : chosen.stream;
+    const windowSeconds = inSteps ? STEP : running ? live.window : chosen.windowSeconds;
+    const windows = [...new Set([...WINDOWS, ...(inSteps ? [] : [windowSeconds])])].map((seconds) => [seconds, `${seconds} s`]);
+    const lost = /lost sound/.test(live.note);  // the app's one note that is not about silence
     const from = Math.max(clearedAt, (live.heard ?? 0) - SHOWN);
     const part = (rows, settled) => rows.filter(([, end]) => end > from).map(([start, end, label]) => ({ start: Math.max(start, from), end, label, settled }));
     return {
       watching: watch,
-      board: { ...POD, connected: status.board.connected, why: status.board.why },
-      model: { name: status.model, sizeMB: status.model_mb },
-      settings: { listening: running, source, windowSeconds },
+      // The Daisy Pod's `model` is the one it runs: the streaming model's while it runs the streaming program
+      board: { ...POD, connected: status.board.connected, why: sentence(status.board.why), streaming: status.board.streaming,
+        model: status.board.connected ? { name: status.board.model, sizeMB: status.board.model_mb } : null },
+      model: { name: status.model, sizeMB: status.model_mb },  // the app's own, for windows of sound and for files
+      // `laptop`: this laptop can stream. `board`: the streaming program can be put on the Daisy Pod from here
+      stream: { model: { name: stream.model, sizeMB: stream.model_mb }, stepSeconds: STEP, laptop: stream.laptop, board: stream.board },
+      settings: { listening: running || starting || queued, device: kindOf(source), source, windowSeconds, inSteps },  // on from the moment it is asked for
       choices: {
-        source: [["daisy", "Daisy, line input"], ["laptop:default", "Laptop, default input"], ...status.inputs.map(([number, name]) => [`laptop:${number}`, `Laptop, ${name}`.slice(0, 34)])],
-        windowSeconds: [...new Set([...WINDOWS, windowSeconds])].map((seconds) => [seconds, `${seconds} s`])
+        // The device the model runs on. A live session has its sound and its model on one device: the Daisy Pod
+        // hears its own line input, and the laptop one of its own sound inputs
+        device: [["daisy", "Daisy Pod"], ["laptop", "Laptop"]],
+        input: source === "daisy" ? [["daisy", "its line input"]] : [["laptop:default", "default input"], ...status.inputs.map(([number, name]) => [`laptop:${number}`, name.slice(0, 34)])],
+        // Every source there is, named with its device
+        source: [["daisy", "Daisy Pod, line input"], ["laptop:default", "Laptop, default input"], ...status.inputs.map(([number, name]) => [`laptop:${number}`, `Laptop, ${name}`.slice(0, 34)])],
+        // A laptop input is read in windows or, where this laptop can run the streaming model, in steps
+        windowSeconds: source !== "daisy" && stream.laptop ? [...windows, ["steps", `Streaming, ${STEP.toFixed(2)} s steps`]] : windows
       },
-      stopping,
-      // Seconds from one answer to the next, as the last window was timed; null until there has been one
-      secondsPerWindow: live.windows ? (onDaisy ? live.took : Math.max(LAPTOP_PACE, live.took)) : null,
+      starting: starting || queued,
+      ending,
+      // Seconds from one answer to the next: a step, or as the last window was timed. null until there has been one
+      secondsPerWindow: !live.windows ? null : live.streaming ? live.window : onDaisy ? live.took : Math.max(LAPTOP_PACE, live.took),
       now: live.heard ?? 0,
       answers: live.windows ?? 0,
       levelDb: running ? 20 * Math.log10(live.level) : null,  // of full scale; -Infinity for no sound at all
-      segments: live.windows ? [...part(live.rows, true), ...part(live.tail, false)] : [],
-      note: running && live.note ? SILENCE[kindOf(live.source)] : "",
-      // The session that runs or the last one that ran, as the app measured it
-      session: live.windows ? { where: live.where, onDaisy, took: live.took, heard: live.heard, windows: live.windows, check: live.check, rows: [...live.rows, ...live.tail] } : null,
+      segments: live.windows ? [...part(live.rows, true), ...part(live.tail, !!live.streaming)] : [],
+      note: !(running && live.note) ? "" : lost ? live.note : SILENCE[kindOf(live.source)],
+      silent: running && !!live.note && !lost,
+      // The session that runs or the last one that ran, as the app measured it. `windows` counts steps where it
+      // came in steps, and `work` is then the time for one: the Daisy Pod says its own as the session ends, the
+      // laptop with every second
+      session: live.windows ? { where: live.where, onDaisy, inSteps: !!live.streaming, windowSeconds: live.window, took: live.took, work: live.work, heard: live.heard, windows: live.windows,
+        check: live.check, rows: [...live.rows, ...live.tail] } : null,
       recordings: recordings.map((item) => ({ id: item.id, name: item.name, seconds: item.seconds, created: item.created, onDaisy: item.board, scored: item.reference, live: item.live, detail: details[item.id] })),
       job: job && { stage: job.stage, done: job.done, error: job.error },
       models: models.map((model) => ({ name: model.name, sizeMB: model.mb })),
@@ -84,6 +126,12 @@ export function createFeed({ watch = false } = {}) {
   // session, and on Reconnect, and not on a timer.
   async function look() {
     status = await get("/api/status");
+    // An app started before it could stream says nothing of streaming, and names one model for itself and the
+    // Daisy Pod
+    if (!status.stream) {
+      status.stream = { model: status.model, model_mb: status.model_mb, laptop: false, board: false, default: false };
+      Object.assign(status.board, { model: status.model, model_mb: status.model_mb });
+    }
   }
 
   async function poll() {
@@ -94,15 +142,21 @@ export function createFeed({ watch = false } = {}) {
       if (next.error && next.error !== live.error) say("Listening Stopped", next.error, "error");
       if ((next.heard ?? 0) < clearedAt) clearedAt = 0;  // a new session counts its time from zero
       live = { rows: [], tail: [], ...next };
-      if (ended) { stopping = false; await look(); }  // the Daisy is free again
-      // The Daisy's last window, run again on this laptop by the app as the session ended
+      const wound = ending && !next.running;  // the session that was told to stop has ended
+      if (wound) ending = false;
+      // The Daisy Pod's last window, run again on this laptop by the app as the session ended. The System screen
+      // shows what came of it. A box comes up only when the two differ
       const check = ended && next.check;
-      if (check) say("Checked on the Laptop", (check.quiet ? "The Daisy's last window was silence." : `The Daisy's last window, run again on this laptop: the same chord on ${check.same} of ${check.frames} frames.`)
-        + ` Its sound and features are ${check.intact ? "bit for bit the laptop's" : "DIFFERENT from the laptop's"}.`, check.intact && (check.quiet || check.same === check.frames) ? "" : "error");
-      const stamp = [next.running, next.windows, next.heard, next.level, next.error, next.saved, !!next.check, next.note, ended].join();
+      if (check && !(check.intact && (check.quiet || check.same === check.frames))) say("Checked on the Laptop",(check.quiet ? "The Daisy Pod's last window was silence." : `The Daisy Pod's last window, run again on this laptop: the same chord on ${check.same} of ${check.frames} frames.`)
+        + ` Its sound and spectrogram are ${check.intact ? "bit for bit the laptop's" : "DIFFERENT from the laptop's"}.`, "error");
+      const stamp = [next.running, next.windows, next.heard, next.level, next.error, next.saved, !!next.check, next.note, ended, ending].join();
       if (stamp !== drawn) emit();
       drawn = stamp;
+      // The Daisy Pod is free again. Asking what is plugged in takes about a second, and the screen does not wait for it
+      if (ended) look().then(emit, () => {});
+      if (wound && again) start().then(emit, () => {});
     } catch {
+      ending = again = false;  // whether the stop reached the app is not known: the screen shows what the app says once it answers
       if (!gone) { gone = true; say("App Not Answering", "The app has stopped. Run ./chords again.", "error"); emit(); }
     }
     setTimeout(poll, EVERY);
@@ -121,16 +175,32 @@ export function createFeed({ watch = false } = {}) {
     emit();
   }
 
-  // A model on its way to the Daisy: its progress, then what came of it.
-  async function sending() {
+  // A model or a program on its way to the Daisy: its progress, then what came of it, in a box under one of
+  // the two titles.
+  async function sending(done, failed) {
     do {
       deploy = await get("/api/deploy");
       emit();
       if (deploy.running) await wait(500);
     } while (deploy.running);
     await look();
-    if (deploy.failed) say("Model Not Sent", deploy.failed, "error");
-    else say("Model Ready", deploy.result);
+    if (deploy.failed) say(failed, deploy.failed, "error");
+    else say(done, deploy.result, "", true);
+  }
+
+  // Asks the app for a session with the chosen source, and its window or streaming. The Daisy Pod streams or not
+  // by the program it runs, whatever is asked.
+  async function start() {
+    busy = starting = true;
+    again = false;
+    emit();
+    try {
+      const [source, input] = chosen.source.split(":");
+      const answer = await post("/api/live/start", { source, input: input ?? "default", window: chosen.windowSeconds, stream: chosen.stream });
+      if (answer.error) say("Cannot Listen", answer.error, "error");
+      else live = { rows: [], tail: [], ...await get("/api/live") };  // so that "Starting" gives way to the session and not to "Stopped"
+      clearedAt = 0;
+    } finally { busy = starting = false; }
   }
 
   const commands = {
@@ -138,44 +208,57 @@ export function createFeed({ watch = false } = {}) {
       if (watch) return;
       const answer = await post("/api/model", { name });
       if (answer.error) return say("Model Not Sent", answer.error, "error");
-      await sending();
+      await sending("Model Ready", "Model Not Sent");
     },
-    // The file goes to the app as the earlier page sends a dropped one: its bytes, then the word to work on
-    // them. The app uses the Daisy too if one is plugged in and free.
-    async file({ file }) {
+    // Either program flashes the Daisy. The app refuses while it listens, sends, or works on a file.
+    async program({ program }) {
+      if (watch) return;
+      const answer = await post("/api/program", { program });
+      if (answer.error) return say("Program Not Sent", answer.error, "error");
+      await sending("Daisy Pod Program", "Program Not Sent");
+    },
+    // The file goes to the app as the mouse page sends a dropped one: its bytes, then the word to work on
+    // them. The app uses the Daisy too if one is plugged in and free. It is told not to while the Daisy runs
+    // the streaming program, which takes no file's clips.
+    async file({ file, reference }) {
       if (watch) return;
       if (job && !job.done && !job.error) return say("File Not Taken", "Another file is being worked on. Drop this one again when that is done.", "error");
-      if (deploy.running) return say("File Not Taken", "A model is being sent to the Daisy. Drop the file again when that is done.", "error");
+      if (deploy.running) return say("File Not Taken", "A model is being sent to the Daisy Pod. Drop the file again when that is done.", "error");
       job = { stage: "Handing the file to the app" };
       emit();
       const sent = await (await fetch("/api/upload?name=" + encodeURIComponent(file.name), { method: "POST", body: file })).json();
-      const started = await post("/api/run", { id: sent.id, name: file.name });
+      if (reference) await fetch("/api/reference?id=" + encodeURIComponent(sent.id), { method: "POST", body: reference });
+      const started = await post("/api/run", { id: sent.id, name: file.name, reference_name: reference?.name, board: !status.board.streaming });
       if (started.error) { job = null; return say("File Not Taken", started.error, "error"); }
       await follow(started.id);
     },
+    // A stop shows at once. The app still has to finish the session: the Daisy Pod works out the window it is on
+    // and sends its sound back, and the laptop checks it, which takes seconds. A start asked for meanwhile waits
+    // for that (`again`), and poll() makes it once the session has ended.
     async set({ key, value }) {
       if (key !== "listening") {
-        if (live.running) return;  // a session keeps the settings it was started with
+        if (live.running && !ending) return;  // a session keeps the settings it was started with
+        // The device brings its source with it, the Daisy Pod's line input or the laptop's input chosen last,
+        // and the window the app starts that device with
+        if (key === "device") return void Object.assign(chosen, { source: value === "daisy" ? "daisy" : chosen.laptop, windowSeconds: FIRST_WINDOW[value] });
         chosen[key] = value;
-        if (key === "source") chosen.windowSeconds = FIRST_WINDOW[kindOf(value)];
+        if (key === "source" && value !== "daisy") chosen.laptop = value;
+        if (key === "windowSeconds") chosen.stream = false;  // a window was chosen in place of streaming
         return;
       }
-      if (watch || busy || value === !!live.running) return;
-      busy = true;
-      try {
-        if (value) {
-          const [source, input] = chosen.source.split(":");
-          const answer = await post("/api/live/start", { source, input: input ?? "default", window: chosen.windowSeconds });
-          if (answer.error) say("Cannot Listen", answer.error, "error");
-          clearedAt = 0;
-        } else {
-          stopping = true;
-          emit();
-          await post("/api/live/stop");  // answers once the session has ended; for the Daisy that includes the check on the laptop
-        }
-      } finally { busy = stopping = false; }
+      if (watch) return;
+      if (ending) { again = value; return; }
+      if (busy || value === !!live.running) return;
+      if (value) return start();
+      ending = true;
+      post("/api/live/stop").catch(() => {});  // not waited for: it answers only once the session has ended
     },
-    reconnect: look,
+    // Looks for the Daisy again and says what was found: the bottom line alone does not change when nothing has
+    async reconnect() {
+      await look();
+      const { connected, why, streaming } = status.board;
+      say(connected ? "Daisy Pod Found" : "No Daisy Pod", sentence(why) || (streaming ? "The Daisy Pod answers, and runs the streaming program." : "The Daisy Pod answers, and holds the app's model."));
+    },
     clear() { clearedAt = live.heard ?? 0; },
     async keep() {
       if (watch) return;
@@ -185,7 +268,18 @@ export function createFeed({ watch = false } = {}) {
       await commands.recordings();
     },
     async recordings() { recordings = await get("/api/recordings"); },
-    async open({ id }) { details[id] ??= await get("/api/recording?id=" + encodeURIComponent(id)); }
+    async remove({ id }) {
+      if (watch) return;
+      await post("/api/delete?id=" + encodeURIComponent(id));
+      delete details[id];
+      await commands.recordings();
+    },
+    async open({ id }) {
+      if (details[id]) return;
+      const detail = await get("/api/recording?id=" + encodeURIComponent(id));
+      if (detail.board?.why) detail.board.why = podded(detail.board.why);  // why the Daisy Pod was left out
+      details[id] = detail;
+    }
   };
 
   (async () => {
@@ -193,13 +287,15 @@ export function createFeed({ watch = false } = {}) {
     await commands.recordings();
     const found = await get("/api/models");  // an app started before it could send models answers with no list
     models = found.models ?? [];
-    if (found.deploy?.running) sending().then(emit);
+    // A send that was under way when the page opened: a model's if the app lists what it names
+    if (found.deploy?.running) (models.some((model) => model.name === found.deploy.name) ? sending("Model Ready", "Model Not Sent") : sending("Daisy Pod Program", "Program Not Sent")).then(emit);
     live = { rows: [], tail: [], ...await get("/api/live") };
     if (!status.board.connected) Object.assign(chosen, { source: "laptop:default", windowSeconds: FIRST_WINDOW.laptop });
+    chosen.stream = status.stream.laptop && status.stream.default;  // ./chords --stream
     ready = true;
     emit();
     poll();
-    // ./chords --live and ./chords --mic open the page already at work, as the earlier page does
+    // ./chords --live and ./chords --mic open the page already at work, as the mouse page does
     const start = status.start ?? {};
     if (start.job) follow(start.job);
     if (start.live && !live.running && (start.live !== "daisy" || status.board.connected)) {

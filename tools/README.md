@@ -12,10 +12,10 @@ Everything here runs on the laptop. Each folder is one task. Run a tool from the
 | File | What it does |
 |---|---|
 | `export_model.py` | Writes a model as the file the board reads. On its own it writes ChordFormer as released |
-| `prune.py` | Removes parts of the network and refits the rest, makes matrices low-rank, and adapts the filters to a model that reads every Nth frame |
-| `distill.py` | Trains a model to answer as the five released ones do together |
+| `prune.py` | Removes parts of the network and refits the rest, makes matrices low-rank, and adapts the filters to a model that reads every N-th frame |
+| `distill.py` | Trains a model to give the average answer of the five released copies (distillation) |
 | `reexport.py` | Writes a trained model again with fewer bits per weight |
-| `export_frontend.py` | Writes the tables the spectrogram uses, from librosa |
+| `export_frontend.py` | Writes the front end's tables, from librosa |
 | `model_bytes.py` | Lists how many bytes each part of a model file uses |
 
 ## `board/`: talk to the board over USB
@@ -35,8 +35,8 @@ These are small programs around `firmware/common/`. The Python tools compile the
 | File | What it does |
 |---|---|
 | `run_clips.cpp` | Runs the network and the decoder |
-| `audio_features.cpp` | Runs the spectrogram |
-| `tiny_check.cpp` | Checks the 256 KB version against the usual one |
+| `audio_features.cpp` | Runs the front end |
+| `tiny_check.cpp` | Checks the 256 KB program's network and decoder against the main program's |
 | `chord_lights.cpp` | Prints the colours the board's two lights show for each chord |
 
 ## `score/`: measure accuracy
@@ -56,3 +56,5 @@ These are small programs around `firmware/common/`. The Python tools compile the
 | `page/` | The pages it serves. [README](app/README.md) |
 | `chords_of.py` | Names the chords of a sound file, in the terminal |
 | `chords_live.py` | Names chords live, in the terminal |
+| `look.py` | Takes a picture of every state of the text screen, and of the mouse page with `--mouse`, with no board and no sound. For work on the pages |
+| `UI.md` | How the app should look and work, and what is known to be wrong. Read it before changing a page |

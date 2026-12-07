@@ -27,6 +27,9 @@ button, select, input { font: inherit; color: inherit; }
 .device.busy .lamp { background: var(--blue); }
 .look { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--soft); }
 .look select { font-size: 14px; padding: 3px 6px; }
+/* The header's own controls keep to one line each. The sentence about the model and its device is the part that
+   wraps, where the window or a look's typeface leaves it no room on one line. */
+.bar .look, .bar button.quiet { flex: none; white-space: nowrap; }
 
 main { padding: 28px 40px 60px; max-width: 1480px; margin: 0 auto; }
 h1 { font: 600 28px/1.2 var(--serif); }

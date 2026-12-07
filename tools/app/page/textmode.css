@@ -27,29 +27,37 @@ body {
   color-scheme: dark;
 }
 
-/* The largest 4:3 rectangle that fits the window, in its middle. Its place is worked out from the window's
-   own width and height, so that it does not depend on how a browser centres a box whose size it has yet to
-   find. */
+/* The screen fills the window. Its 80 by 25 cells are 720 by 400 pixels, 1.8 times as wide as tall, and a 4:3
+   tube showed them 1.35 times taller than that. --tall is how much taller they are drawn here: taken from
+   the window's shape, and kept between the two. So a 4:3 window gets the tube's picture, a laptop's wider
+   window is filled too, and only a window wider than 1.8 to 1 or taller than 4:3 has bars. --size is the
+   type size, one row before it is made taller. The screen's place is worked out from the window's own width
+   and height, so that it does not depend on how a browser centres a box whose size it has yet to find. */
 .screen {
-  --wide: min(100vw, 133.333vh);
+  --tall: 1.35;
+  --size: min(100vw / 45, 100vh / (25 * var(--tall)));
   position: fixed;
-  left: calc((100vw - var(--wide)) / 2);
-  top: calc((100vh - 0.75 * var(--wide)) / 2);
-  width: var(--wide);
-  height: calc(0.75 * var(--wide));
+  left: calc((100vw - 45 * var(--size)) / 2);
+  top: calc((100vh - 25 * var(--tall) * var(--size)) / 2);
+  width: calc(45 * var(--size));
+  height: calc(25 * var(--tall) * var(--size));
   overflow: hidden;
+}
+/* tan(atan2(a, b)) is a / b as a plain number: CSS cannot yet divide one length by another. A browser that
+   does not know it keeps the tube's shape. */
+@supports (width: calc(1px * tan(atan2(1px, 1px)))) {
+  .screen { --tall: clamp(1, 1.8 * tan(atan2(100vh, 100vw)), 1.35); }
 }
 
 .textmode {
-  /* 80 cells of 9/16 em make 45 em, so this font size fills the width exactly. */
+  /* 80 cells of 9/16 em make 45 em. */
   font-family: var(--font);
-  font-size: calc(var(--wide) / 45);
+  font-size: var(--size);
   line-height: 1;
   font-synthesis: none;
   width: 45em;
   height: 25em;
-  /* VGA text is 720 x 400 pixels shown on a 4:3 tube: 25 em tall, stretched to 33.75 em. */
-  transform: scaleY(1.35);
+  transform: scaleY(var(--tall));
   transform-origin: 0 0;
 
   display: grid;
@@ -63,26 +71,43 @@ body {
 }
 .textmode button { cursor: pointer; }
 
-/* Bars */
+/* Bars. The top one holds the tabs at the left and the title at the right. */
 
-.titlebar { grid-area: 1 / 1 / 2 / -1; text-align: center; color: var(--white); }
-.statusbar { grid-area: 25 / 1 / 26 / -1; text-align: center; color: var(--white); white-space: pre; }
-
-.menubar {
-  grid-area: 2 / 1 / 3 / -1;
+.topbar {
+  grid-area: 1 / 1 / 2 / -1;
   display: flex;
   gap: calc(2 * var(--cw));
-  padding-left: var(--cw);
+  padding: 0 var(--cw);
   background: var(--blue);
   color: var(--gray);
 }
+.menubar { flex: 1; display: flex; gap: calc(2 * var(--cw)); }
 .tab { padding: 0 var(--cw); }
 .tab[aria-selected="true"] { background: var(--gray); color: var(--blue); }
+.title { color: var(--white); }
+/* The lamp: one state that holds on every screen. Gray while it is off, white while it is on. */
+.lamp { color: var(--gray); }
+.lamp.on { color: var(--white); }
+/* The bottom line: what is plugged in at the left and, while the side pane is closed, how to get it back
+   at the right. The line may wrap but shows one row, so a sentence too long to stand beside the hint
+   pushes the hint out of sight. */
+.statusbar {
+  grid-area: 25 / 1 / 26 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 1em;  /* a hint pushed out goes a whole row down, so no edge of it shows */
+  justify-content: space-between;
+  overflow: hidden;
+  padding-left: var(--cw);
+  color: var(--white);
+  white-space: pre;
+}
+.hint { display: none; padding: 0 var(--cw) 0 calc(2 * var(--cw)); color: var(--gray); }
 
 /* Panel: content on the left, help and keys on the right */
 
 .panel {
-  grid-area: 3 / 1 / 25 / -1;
+  grid-area: 2 / 1 / 25 / -1;
   display: grid;
   grid-template-columns: subgrid;
   grid-template-rows: subgrid;
@@ -102,16 +127,31 @@ body {
   margin: 0.5em 0 0.5em calc(var(--cw) / 2);
   border-left: var(--px) solid var(--navy);
 }
+/* Both panes cut what they draw at their own edges. A letter's soft edge reaches a pixel past its cell, and
+   outside the pane that pixel stayed on the screen when the rows were changed for another screen's. */
+.pane, .side { overflow: hidden; }
 .pane { grid-area: 2 / 3 / -2 / 52; white-space: pre; }
-.side {
-  grid-area: 2 / 55 / -2 / 79;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-.help { white-space: normal; overflow-wrap: anywhere; }
+/* On the frame's bottom line: where the selection is in a list too long for the pane. */
+.count { grid-area: -2 / 3 / -1 / 52; justify-self: end; padding: 0 var(--cw); background: var(--gray); color: var(--navy); }
+.count:empty { display: none; }
+.side { grid-area: 2 / 55 / -2 / 79; display: flex; flex-direction: column; }
+
+/* The side pane's reading text is three quarters the size: 32 characters to a line where the pane's own
+   size gives 24, and four of its lines to three rows. */
+.help, .keys dt, .keys dd, kbd { font: inherit; font-size: 0.75em; }
+.help { flex: 1; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; }
+/* A key and what it does. Each takes one row of the pane, so the key caps do not run into one bar. */
+.keys > * { display: grid; grid-template-columns: calc(6 * var(--cw)) 1fr; align-items: center; height: 1em; width: 100%; }
+.keys dt, kbd { padding: 0 var(--cw); background: var(--navy); color: var(--white); }
+.keys dt { justify-self: start; width: 7ch; padding: 0; text-align: center; }  /* every key cap as wide as the longest, Enter */
+.keys .press { cursor: pointer; }
+.hint kbd { font-size: 1em; background: var(--gray); color: var(--navy); }
+
+/* The side pane closed: the content has the whole width. */
+.full .side, .full .panel::after { display: none; }
+.full .pane, .full .count { grid-column: 3 / 79; }
+.full .hint { display: block; }
 .notice { height: 3em; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }  /* three lines in the pane for a sentence that changes */
-.keys > div { display: grid; grid-template-columns: calc(6 * var(--cw)) 1fr; }
 
 /* Rows of a screen */
 

@@ -17,7 +17,7 @@
     <button type="button" data-view="live" class="on">Live</button>
     <button type="button" data-view="recording">Recording</button>
   </nav>
-  <p class="device" id="device"><span class="lamp"></span><span id="device-text">Looking for the Daisy</span></p>
+  <p class="device" id="device"><span class="lamp"></span><span id="device-text">Looking for the Daisy Pod</span></p>
   <label class="look">Look <select id="theme" title="How the page looks. The choice is remembered on this computer."></select></label>
   <button type="button" class="quiet" id="figure" title="Hide the controls, for a picture of the result (F)">Figure view</button></header>
 
@@ -26,9 +26,9 @@
 <section id="live" class="view">
   <div class="controls">
     <div class="field">
-      <p class="label">Source</p>
+      <p class="label">Runs on</p>
       <div class="seg" id="source">
-        <button type="button" data-value="daisy" class="on">Daisy, line input</button>
+        <button type="button" data-value="daisy" class="on">Daisy Pod</button>
         <button type="button" data-value="laptop">This laptop</button>
       </div>
     </div>
@@ -36,7 +36,7 @@
       <p class="label">Sound input</p>
       <select id="input"></select>
     </div>
-    <div class="field">
+    <div class="field" id="window-field">
       <p class="label">Window</p>
       <div class="seg" id="window">
         <button type="button" data-value="5" class="on">5 s</button>
@@ -56,7 +56,7 @@
       <p class="spelled" id="live-spelled">&nbsp;</p>
     </div>
     <div class="keys-box">
-      <p class="label">Its notes</p>
+      <p class="label">Chord notes</p>
       <div id="live-keys"></div>
     </div>
   </div>
@@ -91,8 +91,8 @@
       <p class="drop-text">or <button type="button" class="link" id="choose">choose a file</button>. WAV, FLAC, MP3 and M4A are read.</p>
       <input type="file" id="file" accept="audio/*,.wav,.flac,.mp3,.m4a,.ogg,.aiff,.aif" hidden>
     </div>
-    <label class="check"><input type="checkbox" id="use-board" checked> Also run it on the Daisy</label>
-    <label class="check"><input type="checkbox" id="use-shifts"> Average three transpositions (slower)</label>
+    <label class="check"><input type="checkbox" id="use-board" checked> Also run it on the Daisy Pod</label>
+    <label class="check"><input type="checkbox" id="use-shifts"> Average three shifts (slower)</label>
     <label class="check"><input type="checkbox" id="use-reference"> Score against a reference (.lab)</label>
     <input type="file" id="reference" accept=".lab,.txt" hidden>
     <p class="hint" id="reference-name"></p>
@@ -103,7 +103,7 @@
   <div class="work">
     <div class="empty" id="empty">
       <p class="empty-title" id="empty-title">No recording open</p>
-      <p>Drop an audio file on the left. Its chords are worked out by the board&rsquo;s code on this laptop and, if the Daisy is plugged in, on the Daisy itself, and the two answers are compared frame by frame.</p>
+      <p>Drop an audio file on the left. Its chords are worked out by the Daisy Pod&rsquo;s code on this laptop and, if the Daisy Pod is plugged in, on the Daisy Pod itself, and the two answers are compared frame by frame.</p>
     </div>
 
     <div id="result" hidden>
@@ -121,7 +121,7 @@
           <p class="spelled" id="rec-spelled">&nbsp;</p>
         </div>
         <div class="keys-box">
-          <p class="label">Its notes</p>
+          <p class="label">Chord notes</p>
           <div id="rec-keys"></div>
         </div>
       </div>

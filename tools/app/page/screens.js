@@ -1,27 +1,90 @@
 // The four screens, each a list of rows (tui.js), and the line at the bottom. Everything shown comes from the
 // feed's snapshot (feed.js); everything changed goes through feed.send.
-import { h, heading, text, rule, blank, info, field, action, submenu, messagePopup } from "./tui.js";
+import { h, cut, heading, text, rule, blank, info, field, action, submenu, messagePopup, confirmPopup } from "./tui.js";
 import { describe } from "./chords.js";
 import { chordBox, keyboard, timelineHeading, timeline, levelMeter } from "./widgets.js";
 
 const WIDE = 49;  // cells across the left pane
-const LINES = 12;  // lines of chords on one page of a recording, two chords to a line
+const LINES = 12;  // lines of chords on one page of a recording
 const clock = (seconds) => `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(1).padStart(4, "0")}`;
 const date = (seconds) => new Date(seconds * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const sourceText = (s) => s.choices.source.find(([value]) => value === s.settings.source)[1];
-const locked = (s) => (s.settings.listening ? " Stop listening to change it." : "");
-// A model's name in so many cells. A long one keeps its two ends, where such names differ.
+// What the System screen's facts about listening are about: the session that runs or the last one that ran,
+// and before the first, the settings it would start with.
+const listened = (s) => s.session ?? s.settings;
+// Whether those facts are the Daisy Pod's.
+const onDaisy = (s) => (s.session ? s.session.onDaisy : s.settings.source === "daisy");
+// The model that names the chords: the streaming model where they come in steps, the app's own elsewhere. `of`
+// is the session shown, or the settings for what a start would do now.
+const naming = (s, of = listened(s)) => (of.inSteps ? s.stream.model : s.model);
+// The Daisy Pod's streaming program reads no window, so the Live screen has none to choose then.
+const noWindow = (s) => s.settings.inSteps && s.settings.source === "daisy";
+// Why a setting cannot be changed now, if it cannot.
+const locked = (s) => s.settings.listening && "Stop listening to change this. A session keeps the settings it was started with.";
+// A folder's name in so many cells. A long one keeps its two ends, where such names differ.
 const brief = (name, cells) => (name.length <= cells ? name : `${name.slice(0, cells - 22)}..${name.slice(-20)}`);
+// A model's megabytes. The app cannot say them for the streaming model if its file is not on this laptop.
+const megabytes = ({ sizeMB }) => (sizeMB == null ? "not known" : `${sizeMB.toFixed(2)} MB`);
+// A model as the README names it: TinyChord and the megabytes of its weights. The folder `full` holds
+// ChordFormer as its authors released it. The streaming model reads no clip, and has "stream" where a
+// version has its clip length.
+const sized = ({ sizeMB }) => (sizeMB == null ? "TinyChord" : `TinyChord-${sizeMB.toFixed(sizeMB < 1 ? 2 : 1)}MB`);
+const titled = (model) => (model.name === "full" ? "ChordFormer as released" : model.name.startsWith("stream_") ? `${sized(model)}-stream` : sized(model));
+// A version, as the README names one: the model and the seconds of sound it reads at once, TinyChord-6.4MB-5s
+// for a 5 s window and TinyChord-6.4MB-80s for a file's 80 s clips.
+const version = (model, seconds) => (model.name === "full" || model.name.startsWith("stream_") ? titled(model) : `${titled(model)}-${seconds}s`);
+// A time for one step, which is milliseconds on the Daisy Pod and less on the laptop.
+const millis = (seconds) => `${(1000 * seconds).toFixed(seconds < 0.001 ? 2 : 1)} ms`;
+// The model that is on its way to the Daisy Pod, if what is sent is one of the app's models, and the notice of
+// a list for whatever is on its way.
+const sentModel = (s) => s.models.find((model) => model.name === s.deploy.name);
+const sendingLine = (s) => `${sentModel(s) ? `Sending ${titled(sentModel(s))}` : `Flashing the Daisy Pod with ${s.deploy.name}`}. ${s.deploy.stage}`;
+// The one folder the README names otherwise than by its megabytes: the 256 KB program runs this model as
+// TinyChord-256KB-5s. The app runs it in the main program, so the list names it by its megabytes like the rest.
+const IN_256K = "distilled_prune_93.75_conv75_heads75_rank24_mrank24_every4_3bit_cut9_packed";
+// What the app says when a send has ended, with each model's folder turned into the name the README gives
+// it: the app names folders, as the terminal tools do. The longest folder first, because one folder's name is
+// the start of another's.
+export const renamed = (sentence, s) => [...s.models, s.stream.model].sort((a, b) => b.name.length - a.name.length).reduce((said, model) => said.replaceAll(model.name, titled(model)), sentence);
+// Cells that let a reason for no Daisy Pod still say what is wrong when it is cut: "The Daisy Pod does not answer.."
+const SAYS = 31;
+// The scorer's two rules, in the README's words.
+const RULES = { maj_or_min: "root and major/minor", true_sevenths: "sevenths" };
 
-export function statusLine(s) {
-  if (s.deploy.running) return "Sending a model to the Daisy. Do not unplug the board or close the app.";
+// The top bar's lamp: whether it is listening, whatever screen is open, and how much it has heard. It names no
+// device: the device that hears the sound need not be the one the model runs on, and the bottom line says that.
+export function lampLine(s) {
+  if (s.starting) return ["Starting", true];
+  if (!s.settings.listening) return ["Stopped", false];
+  return [`■ Listening ${Math.floor(s.now / 60)}:${String(Math.floor(s.now % 60)).padStart(2, "0")}`, true];
+}
+
+// The bottom line, on every screen: which model runs on which device, then what is plugged in. A model "is
+// running" while the app listens, and "will run" on a start. The line has `cells` cells, fewer while the hint
+// for Q stands at its right. The two sentences at the top are not cut: the hint gives way to them (textmode.css).
+export function statusLine(s, cells) {
+  if (s.deploy.running) return `${sentModel(s) ? "Sending a model to the Daisy Pod" : "Flashing the Daisy Pod"}. Do not unplug it or close the app.`;
   if (s.note) return s.note;
-  const board = s.board.connected ? `${s.board.name} connected.` : `No Daisy: ${s.board.why}.`;
-  // The line has 80 cells. The model's name gets what the rest leaves, and a long reason for no Daisy stands
-  // alone.
-  const [before, after] = [`${s.watching ? "WATCHING  " : ""}${board} Model `, `, ${s.model.sizeMB.toFixed(2)} MB.`];
-  const room = 80 - before.length - after.length;
-  return room >= 24 ? before + brief(s.model.name, room) + after : `${s.watching ? "WATCHING  " : ""}${board}`.slice(0, 80);
+  const watching = s.watching ? "WATCHING  " : "";
+  const fits = (line) => watching.length + line.length <= cells;
+  // The session while one runs and has answered, and otherwise what a start would use
+  const now = s.settings.listening && !s.starting && s.session;
+  const daisy = now ? now.onDaisy : s.settings.source === "daisy";
+  const runs = s.settings.listening && !s.starting ? "is running" : "will run";
+  // The Daisy Pod is the source and none can be used, so nothing would run: the reason leads, and stands alone
+  // where the model does not fit beside it
+  if (daisy && !s.board.connected) {
+    const whole = `${s.board.why} Model ${titled(naming(s, s.settings))}.`;
+    return cut(watching + (fits(whole) ? whole : s.board.why), cells);
+  }
+  // On the Daisy Pod it is the model the Daisy Pod holds, the streaming model while it runs the streaming
+  // program. A session that has answered says itself which of the two it is
+  if (daisy) return cut(`${watching}${titled(now ? naming(s, now) : s.board.model)} ${runs} on the ${s.board.name}.`, cells);
+  const first = `${titled(naming(s, now || s.settings))} ${runs} on this laptop.`;
+  const whole = `${first} ${s.board.connected ? `A ${s.board.name} is connected.` : s.board.why}`;
+  // What is plugged in may not fit after it: a long reason for no Daisy Pod, or the hint at the line's end.
+  // It is cut where SAYS cells are left for it, and left out where they are not
+  return cut(watching + (fits(whole) || cells - watching.length - first.length - 1 >= SAYS ? whole : first), cells);
 }
 
 export const GENERAL_HELP = [
@@ -32,46 +95,79 @@ export const GENERAL_HELP = [
   "Space  Start or stop listening, from any screen",
   "PgDn   Turn the page of a recording's chords",
   "Esc    Close a box, or leave a sub-screen",
+  "Q      Hide or show the keys and help",
   "F1 ?   Show this help"
 ];
 
-// One recording: its chords with their start times, a page at a time, and what was measured on it.
-function chart(clip) {
-  const body = h("div"), facts = h("div"), turner = h("button", "row");
-  let detail = null, chords = [], page = 0;
-  const pages = () => Math.max(1, Math.ceil(chords.length / (2 * LINES)));
-  const turn = (by) => (app) => { page = (page + by + pages()) % pages(); app.refresh(); };
+// One recording: its chords with their start times, a page at a time, what was measured on it, and its
+// sound to play. While it plays, the chord that sounds is marked and the page follows it. A chord takes 24
+// cells, so the pane holds two columns of them, and three when the side pane is closed.
+function chart(clip, feed) {
+  const body = h("div"), facts = h("div"), player = h("button", "row wide"), turner = h("button", "row");
+  const sound = new Audio(`/audio?id=${encodeURIComponent(clip.id)}`);
+  let detail = null, chords = [], page = 0, across = 2, wide = WIDE, silent = false;  // silent: the sound could not be read
+  const onPage = () => across * LINES;
+  const pages = () => Math.max(1, Math.ceil(chords.length / onPage()));
+  const turn = (by) => () => { page = (page + by + pages()) % pages(); draw(); };
+  const play = () => { if (!silent) sound.paused ? sound.play() : sound.pause(); };
 
   function measured() {
     const board = detail.board, scored = detail.reference;
-    const lines = [`${chords.length} chords in ${clock(detail.seconds)} of sound.`];
-    if (board?.used) lines.push(`The Daisy: same chord on ${board.same} of ${board.frames} frames` + (board.intact ? "." : ", FEATURES DIFFER."));
-    else if (board) lines.push(`The Daisy was not used: ${board.why}`);
-    else lines.push(detail.live ? "Named live, by the board's code on this laptop." : "Worked out on this laptop, by the board's code.");
+    const lines = [`${chords.length} chords in ${clock(detail.seconds)}, by ${version({ name: detail.model, sizeMB: detail.model_mb }, detail.clip_seconds)}.`];
+    // Each of these has one line of the pane, 49 cells, and is cut if it is longer. So a fault leads its line,
+    // and the usual lines fit: an hour's frames, and the reason that no Daisy Pod is plugged in.
+    if (board?.used) lines.push(`Daisy Pod: ${board.intact ? "same" : "SPECTROGRAM DIFFERS. Same"} chord on ${board.same} of ${board.frames} frames.`);
+    else if (board) lines.push(`Daisy Pod: not used, ${board.why}`);
+    else lines.push(!detail.live ? "Worked out on the laptop by the Daisy Pod's code." : detail.model.startsWith("stream_") ? "Named live on the laptop by the streaming model." : "Named live on the laptop by the Daisy Pod's code.");
     if (scored) {
       const rules = ["maj_or_min", "true_sevenths"].filter((rule) => scored.rules.includes(rule));
-      lines.push("Laptop score: " + (rules.length ? rules : scored.rules.slice(0, 2)).map((rule) => `${rule} ${scored.scores.laptop[rule].toFixed(1)}`).join(", "));
+      lines.push("Score: " + (rules.length ? rules : scored.rules.slice(0, 2)).map((rule) => `${RULES[rule] ?? rule} ${scored.scores.laptop[rule].toFixed(1)}`).join(", "));
     } else if (detail.reference_error) lines.push("The reference could not be scored. The chords are kept.");
     return lines;
   }
 
-  function update(state) {
+  function draw() {
+    const now = sound.paused ? -1 : chords.findLastIndex(([start]) => start <= sound.currentTime);
+    if (now >= 0) page = Math.floor(now / onPage());
+    page = Math.min(page, pages() - 1);
+    const first = onPage() * page;
+    const shown = chords.slice(first, first + onPage()).map(([start, , label], i) => h("span", first + i === now ? "sounding" : "", `${clock(start).padStart(7)}  ${describe(label).name}`.padEnd(24)));
+    body.replaceChildren(...Array.from({ length: LINES }, (_, i) => {
+      const line = h("div", shown[i] ? "" : "blank");
+      line.append(...Array.from({ length: across }, (_, column) => shown[column * LINES + i]).filter(Boolean));
+      return line;
+    }));
+    if (!detail) body.firstChild.replaceWith(h("div", "", "Reading the chords"));
+    if (detail?.error) body.firstChild.replaceWith(h("div", "", detail.error));
+    facts.replaceChildren(...(detail?.rows ? measured() : []).map((line) => h("div", "", cut(line, wide))));
+    player.replaceChildren(h("span", "", silent ? "  No sound to play" : sound.paused ? "► Play" : "■ Pause"),
+      h("span", "", silent ? "" : `${clock(sound.currentTime)} of ${clock(detail?.seconds ?? clip.seconds)}`));
+    turner.textContent = `► Page ${page + 1} of ${pages()}`;
+  }
+  sound.ontimeupdate = sound.onplay = sound.onpause = draw;
+  sound.onerror = () => { silent = true; draw(); };
+
+  function update(state, cells) {
+    across = Math.floor(cells / 24);
+    wide = cells;
     detail = state.recordings.find((item) => item.id === clip.id)?.detail ?? null;
     chords = (detail?.rows ?? []).filter(([, , label]) => label !== "N");
-    page = Math.min(page, pages() - 1);
-    const cells = chords.slice(2 * LINES * page, 2 * LINES * (page + 1)).map(([start, , label]) => `${clock(start).padStart(7)}  ${describe(label).name}`.padEnd(24));
-    const lines = Array.from({ length: LINES }, (_, i) => (cells[i] ?? "") + (cells[LINES + i] ?? ""));
-    if (!detail) lines[0] = "Reading the chords";
-    if (detail?.error) lines[0] = detail.error;
-    body.replaceChildren(...lines.map((line) => h("div", line ? "" : "blank", line)));
-    facts.replaceChildren(...(detail?.rows ? measured() : []).map((line) => h("div", "", line.slice(0, WIDE))));
-    turner.textContent = pages() > 1 ? `► Page ${page + 1} of ${pages()}` : "";
+    draw();
   }
+  const remove = action({ label: "Remove This Recording", does: "Remove", help: "Takes this recording off the list and deletes its folder in eval/own/: its chords, and its sound if the app saved it there. A file named to ./chords stays where it is." });
+  remove.enter = (app) => app.open(confirmPopup(remove.name, "Remove this recording and its chords? This cannot be undone.", () => { feed.send({ type: "remove", id: clip.id }); app.back(); }));
 
   return {
-    help: "The chords found in this recording, and when each one starts. Enter or PgDn turns the page. Esc goes back. The earlier page (Tools) plays it and draws its waveform.",
+    help: "The chords found in this recording, and when each one starts.",
     keys: { PageDown: turn(1), PageUp: turn(-1) },
-    rows: [heading(clip.name.slice(0, WIDE)), rule(), { el: body, update }, blank(), { el: facts }, { el: turner, enter: turn(1) }]
+    legend: [["PgDn", "Next Page"], ["PgUp", "Page Before"]],
+    leave: () => sound.pause(),
+    rows: [
+      heading(cut(clip.name, WIDE)), rule(), { el: body, update }, blank(), { el: facts },
+      { el: player, name: "Play", does: "Play or Pause", enter: play, help: "Plays the recording. The chord that sounds is marked, and the page follows it. Esc stops it and goes back." },
+      { el: turner, name: "Pages", does: "Next Page", enter: turn(1), help: "The chords found in this recording, and when each one starts. Enter or PgDn turns the page, PgUp turns it back." },
+      remove
+    ]
   };
 }
 
@@ -80,89 +176,122 @@ export function tabs(feed) {
   let latest = null;
   feed.subscribe((state) => { latest = state; });
 
-  const live = () => ({
+  const live = (state) => ({
     rows: [
       chordBox(),
-      heading("Its Notes"),
+      heading("Chord Notes"),
       keyboard(),
       timelineHeading(),
       timeline(),
-      blank(),
       levelMeter("Input Level"),
       field({
         label: "Listening",
         read: (s) => s.settings.listening,
         choices: () => [[true, "On"], [false, "Off"]],
         write: set("listening"),
-        help: "Start or stop listening. While it is on, the chord of each window of sound is named and the keys light up with its notes. Space does the same from any screen."
+        help: (s) => "Start or stop listening. While it is on, " + (s.settings.inSteps
+          ? `a chord is named for every step of ${s.settings.windowSeconds.toFixed(2)} s of sound. It is final${s.settings.source === "daisy" ? ", and comes about a tenth of a second after the sound" : " when it comes"}. The keys light up with its notes.`
+          : "the chord of each window of sound is named and the keys light up with its notes.") + " Space does the same from any screen."
+      }),
+      // The device the model runs on, and under it the sound that device hears. The app has the two on one
+      // device in a live session, so the Daisy Pod's source is its line input and cannot be changed
+      field({
+        label: "Runs On",
+        read: (s) => s.settings.device,
+        choices: (s) => s.choices.device,
+        write: set("device"),
+        locked,
+        help: (s) => "The device the model runs on. On the Daisy Pod it runs by itself, on the sound of the Daisy Pod's line input. On the laptop it runs in the Daisy Pod's code, on a sound input of the laptop. The app cannot yet send live sound from one device to the model on the other." + (locked(s) ? "\nStop listening to change it." : "")
       }),
       field({
         label: "Source",
         read: (s) => s.settings.source,
-        choices: (s) => s.choices.source,
+        choices: (s) => s.choices.input,
         write: set("source"),
-        help: (s) => "Where the sound comes from. The Daisy's line input is worked out on the Daisy, by itself. A sound input of this laptop is worked out here, by the board's code." + locked(s)
+        locked: (s) => locked(s) || (s.settings.device === "daisy" && "The Daisy Pod hears its own line input. For a sound input of this laptop, set Runs On to Laptop."),
+        help: (s) => "The sound that is heard. " + (s.settings.device === "daisy" ? "The Daisy Pod hears its own line input: a cable into the jack on the board. A sound output of this laptop reaches it only through such a cable, from the headphone output. Input Level shows what arrives." : "This laptop hears the input chosen here. The microphone has to be allowed in System Settings.") + (locked(s) ? "\nStop listening to change it." : "")
       }),
-      field({
+      // A laptop input is read in windows or, where this laptop can stream, in steps: one more choice of this
+      // field
+      ...(noWindow(state) ? [] : [field({
         label: "Window",
-        read: (s) => s.settings.windowSeconds,
+        read: (s) => (s.settings.inSteps ? "steps" : s.settings.windowSeconds),
         choices: (s) => s.choices.windowSeconds,
-        write: set("windowSeconds"),
-        help: (s) => "How much sound is read for each answer." + (s.session ? ` The last window took ${s.session.took.toFixed(2)} s to work out.` : "") + locked(s)
-      })
+        write: (value) => (value === "steps" ? set("stream")(true) : set("windowSeconds")(value)),
+        locked,
+        help: (s) => "How much sound is read for each answer."
+          + (s.choices.windowSeconds.some(([value]) => value === "steps") ? ` Streaming reads none: the streaming model names a chord for every step of ${s.stream.stepSeconds.toFixed(2)} s, final when it comes.` : "")
+          // Where streaming is, for the device that has no such choice here: on the Daisy Pod it is a program
+          + (s.settings.device === "daisy" && s.stream.board ? " To stream on the Daisy Pod, give it the streaming program: Tools, Choose the Daisy Pod's Program." : "")
+          + (s.settings.device === "laptop" && !s.stream.laptop ? " This laptop cannot stream: the streaming model's files are not on it, or the app was started before it could." : "")
+          + (s.session && !s.session.inSteps ? ` The last window took ${s.session.took.toFixed(2)} s to work out.` : "") + (locked(s) ? "\nStop listening to change it." : "")
+      })])
     ]
   });
 
-  const about = (clip) => `${date(clip.created)}. ` + (clip.live ? "A live session that was kept. " : "") + (clip.onDaisy ? "Run on the Daisy too. " : "") + (clip.scored ? "Scored against a reference. " : "")
-    + "Enter shows its chords.";
+  const about = (clip) => `${date(clip.created)}. ` + (clip.live ? "A live session that was kept. " : "") + (clip.onDaisy ? "Run on the Daisy Pod too. " : "") + (clip.scored ? "Scored against a reference. " : "")
+    + "Enter shows its chords and plays it.";
   // The file the app is working on. One that failed is done too, by the app's count; why it failed is in a
   // box (feed.js).
   const working = { el: h("div"), update: (s) => { working.el.textContent = (!s.job ? "" : s.job.error ? "The last file was not read." : s.job.done ? "" : `Working: ${s.job.stage}`).slice(0, WIDE); } };
   const recording = (state) => ({
-    help: "Files and kept sessions whose chords have been worked out. To add a sound file, drop it anywhere on this screen, or run ./chords song.wav.",
+    help: (s) => "Files and kept sessions whose chords have been worked out. To add a sound file, drop it anywhere on this screen, or run ./chords song.wav. Drop a .lab file of the right chords with it and the answer is scored."
+      + (s.board.streaming ? " While the Daisy Pod runs the streaming program, a file is worked out on this laptop only." : ""),
     rows: [
       heading("Recordings"),
       rule(),
       working,
       ...state.recordings.map((clip) => submenu({
-        label: clip.name.slice(0, 36),
+        label: cut(clip.name, 36),
         note: clock(clip.seconds),
         help: about(clip),
-        open: () => { feed.send({ type: "open", id: clip.id }); return chart(clip); }
+        open: () => { feed.send({ type: "open", id: clip.id }); return chart(clip, feed); }
       })),
       ...(state.recordings.length ? [] : [text("None yet.")])
     ]
   });
 
-  const system = () => ({
-    help: "What is running, and what it runs on. The processor and memory are the Daisy Seed's, from its data sheet. The times are measured in this session. Nothing here can be changed.",
-    rows: [
-      heading("System Overview"),
-      rule(),
-      heading("TinyChord"),
-      info("Model", (s) => brief(s.model.name, 36)),
-      info("Size", (s) => `${s.model.sizeMB.toFixed(2)} MB`),
-      blank(),
-      heading("Processor"),
-      info("Type", (s) => s.board.chip),
-      info("Speed", (s) => `${s.board.clockMHz}MHz`),
-      info("Count", () => "1"),
-      blank(),
-      heading("System Memory"),
-      info("Size", (s) => `${s.board.ramMB}MB`),
-      blank(),
-      info("Listening To", (s) => (s.session?.where ?? sourceText(s)).slice(0, 27), 21),
-      info("Worked Out On", (s) => ((s.session ? s.session.onDaisy : s.settings.source === "daisy") ? `the ${s.board.name}, by itself` : "this laptop, board's code"), 21),
-      info("Window", (s) => `${s.settings.windowSeconds} s of sound`, 21),
-      info("Time for One Window", (s) => (s.session ? `${s.session.took.toFixed(2)} s` : "not measured yet"), 21),
-      info("Heard So Far", (s) => (s.session ? `${clock(s.session.heard)} in ${s.session.windows} windows` : "nothing yet"), 21),
-      info("Checked on Laptop", (s) => {
-        const check = s.session?.check;
-        if (!check) return s.session?.onDaisy ? "when listening stops" : "no Daisy session";
-        return check.quiet ? `silence, ${check.intact ? "same bits" : "bits differ"}` : `${check.same} of ${check.frames}` + (check.intact ? " frames same" : ", bits differ");
-      }, 21)
-    ]
-  });
+  // The streaming program has steps where everything else has windows. The screen is built again when that
+  // changes (`made` below), so the word is settled here.
+  const system = (state) => {
+    const inSteps = listened(state).inSteps, piece = inSteps ? "Step" : "Window";
+    return {
+      help: "What is running, and what it runs on. The processor and memory are the Daisy Pod's, from its data sheet. The times are measured in this session. Nothing here can be changed.",
+      rows: [
+        heading("System Overview"),
+        rule(),
+        heading("TinyChord"),
+        info("Model", (s) => version(naming(s), listened(s).windowSeconds)),
+        info("Size", (s) => megabytes(naming(s))),
+        info("Folder", (s) => brief(naming(s).name, 36)),
+        blank(),
+        heading("Processor"),
+        info("Type", (s) => s.board.chip),
+        info("Speed", (s) => `${s.board.clockMHz} MHz`),
+        info("Count", () => "1"),
+        blank(),
+        heading("System Memory"),
+        info("Size", (s) => `${s.board.sdramMB} MB of SDRAM, about ${s.board.onChipMB} MB on-chip`),
+        blank(),
+        // These six have labels of 20 cells: "Time for One Window" and a space. That leaves the 29 that
+        // ":the laptop, Daisy Pod's code" needs
+        info("Listening To", (s, cells) => cut(s.session?.where ?? sourceText(s), cells - 21), 20),
+        info("Model Runs On", (s) => (onDaisy(s) ? `the ${s.board.name}, by itself` : "the laptop, Daisy Pod's code"), 20),
+        info(piece, (s) => `${inSteps ? listened(s).windowSeconds.toFixed(2) : listened(s).windowSeconds} s of sound`, 20),
+        // A window is timed as it is worked out. A step's time is the mean for the network and the decoder: the
+        // Daisy Pod prints its own once the session has ended, the laptop with every second
+        info(`Time for One ${piece}`, (s) => (!s.session ? "not measured yet" : !inSteps ? `${s.session.took.toFixed(2)} s`
+          : s.session.work ? `${millis(s.session.work)} without front end` : s.session.onDaisy ? "when listening stops" : "not measured yet"), 20),
+        info("Heard So Far", (s) => (s.session ? `${clock(s.session.heard)} in ${s.session.windows} ${inSteps ? "steps" : "windows"}` : "nothing yet"), 20),
+        info("Checked on Laptop", (s) => {
+          const check = s.session?.check;
+          if (inSteps && onDaisy(s)) return "streaming is not checked";  // there is no last window to run again
+          if (!check) return !s.session?.onDaisy ? "no Daisy Pod session" : s.ending ? "being checked now" : "when listening stops";
+          return check.quiet ? `silence, ${check.intact ? "same bits" : "bits differ"}` : `${check.same} of ${check.frames}` + (check.intact ? " frames same" : ", bits differ");
+        }, 20)
+      ]
+    };
+  };
 
   function saveChords(app) {
     const rows = latest.session?.rows ?? [];
@@ -172,23 +301,28 @@ export function tabs(feed) {
     link.download = "live_session.lab";
     link.click();
   }
-  // The models to choose from, the one in use marked.
+  // The models to choose from, largest first, the one in use marked. A Daisy Pod that runs the streaming program
+  // gets the main program back with the model chosen, and is told so before it is asked.
   const modelList = (state) => {
     const notice = h("div", "notice");
-    const say = (s) => { notice.textContent = s.deploy.running ? `Sending ${brief(s.deploy.name, 30)}. ${s.deploy.stage}` : s.models.length ? "The model marked is the one the app uses. Enter chooses another." : ""; };
+    const say = (s) => { notice.textContent = s.deploy.running ? sendingLine(s) : s.models.length ? "The model marked is the one the app uses. Enter chooses another." : ""; };
+    const largestFirst = [...state.models].sort((a, b) => (a.name === "full") - (b.name === "full") || b.sizeMB - a.sizeMB);
     return {
       rows: [
         heading("Models"),
         rule(),
         { el: notice, update: say },
-        ...state.models.map((model) => {
+        ...largestFirst.map((model) => {
           const row = action({
-            label: brief(model.name, 36),
-            help: `${model.name}, ${model.sizeMB.toFixed(2)} MB. Enter makes it the model the app uses, and sends it to the Daisy if the Daisy holds another. Sending takes minutes.`,
-            confirm: "Use this model, and send it to the Daisy if the Daisy holds another? Do not unplug the board or close the app while it is sent.",
-            run: () => feed.send({ type: "model", name: model.name })
+            label: titled(model),
+            does: "Choose",
+            // The time is that of docs/setup.md
+            help: (s) => `${titled(model)} is the folder models/${model.name}, ${megabytes(model)} of weights${model.name === IN_256K ? ", the model of TinyChord-256KB-5s" : ""}. Enter makes it the app's model, and sends it to the Daisy Pod `
+              + (s.board.streaming ? "with the main program, in place of the streaming program." : "if the Daisy Pod holds another.") + " Sending takes minutes: 10 to 15 for a 6.4 MB model."
           });
-          row.update = (s) => { row.el.textContent = `${s.model.name === model.name ? "■" : " "} ${model.sizeMB.toFixed(2).padStart(5)} MB  ${brief(model.name, 36)}`; };
+          row.enter = (app) => app.open(confirmPopup(row.name, (latest.board.streaming ? "Use this model, and flash the Daisy Pod with the main program and this model in place of the streaming program?"
+            : "Use this model, and send it to the Daisy Pod if the Daisy Pod holds another?") + " Do not unplug it or close the app while it is sent.", () => feed.send({ type: "model", name: model.name })));
+          row.update = (s) => { row.el.textContent = `${s.model.name === model.name ? "■" : " "} ${titled(model)}`; };
           return row;
         }),
         ...(state.models.length ? [] : [text("This app has no list of models."), text("Close it and run ./chords again.")])
@@ -196,72 +330,129 @@ export function tabs(feed) {
     };
   };
 
-  // The looks: this screen, and the earlier page in each look of its own. themes.js keeps their list and the
-  // choice.
-  const lookList = () => ({
+  // This text screen, and the mouse page in each of its looks. themes.js keeps their list and the choice.
+  const pageList = () => ({
     rows: [
-      heading("Looks"),
+      heading("Pages and Looks"),
       rule(),
-      action({ label: "■ Text screen", help: "This screen: 80 by 25 characters, after the setup screen of a 1990s PC. It is the page the app opens.", run: () => {} }),
+      action({ label: "■ Text screen", name: "Text screen", does: "Choose", help: "This screen: 80 by 25 characters, after the setup screen of a 1990s PC. It is the page the app opens.", run: () => {} }),
       ...(typeof themes === "undefined" ? [] : themes.list).map((look) => action({  // themes: themes.js, which index.html loads first
-        label: `  ${look.name}`,
-        help: `Opens the earlier page in its look "${look.name}". That page does the same job with a mouse, and plays recordings. "Text screen" in its Look menu comes back here.`,
+        label: `  Mouse page, ${look.name}`,
+        name: look.name,
+        does: "Choose",
+        help: `Opens the mouse page in its look "${look.name}". It does the same job with a mouse. It also draws a recording's waveform, can average three shifts, and can leave the Daisy Pod out for one file. It cannot choose a model, the Daisy Pod's program, or streaming. "Text screen" in its Look menu comes back here.`,
         run: () => { themes.choose(look.id); location.href = "classic.html"; }
       }))
     ]
   });
 
-  const tools = () => ({
+  // The Daisy Pod's two programs, the one it runs marked. Enter on the other flashes the Daisy Pod with it, which
+  // the help says and the box asks before it is done. Enter on the marked one only has the app check it: the
+  // app sends nothing where the program is already there. The mark is what the app saw last, so that box says
+  // what happens if it has changed. The app tells of the flashing as it tells of a model being sent. The
+  // times are those measured on 2026-12-03: 0.9 minutes for the main program, 0.5 for the streaming one.
+  const programList = () => {
+    const notice = h("div", "notice");
+    const say = (s) => { notice.textContent = s.deploy.running ? sendingLine(s) : s.board.connected ? "The program marked is the one the Daisy Pod runs. Enter on the other flashes the Daisy Pod with it." : `${s.board.why} No program is marked.`; };
+    const program = ({ label, program, streams, about, flashing, flash, check }) => {
+      const runs = (s) => s.board.connected && s.board.streaming === streams;
+      const row = action({ label, help: (s) => `${about(s)} ` + (runs(s) ? "The Daisy Pod runs it now, so Enter only has the app check it." : `Enter flashes the Daisy Pod: ${flashing} It must stay plugged in.`) });
+      row.enter = (app) => app.open(confirmPopup(label, `${runs(latest) ? check : flash} Do not unplug it or close the app meanwhile.`, () => feed.send({ type: "program", program })));
+      row.update = (s) => {
+        row.el.textContent = `${runs(s) ? "■" : " "} ${label}`;
+        row.does = runs(s) ? "Check" : "Flash";
+      };
+      return row;
+    };
+    return {
+      rows: [
+        heading("Programs"),
+        rule(),
+        { el: notice, update: say },
+        program({
+          label: "Main Program",
+          program: "main",
+          streams: false,
+          about: (s) => `Reads a window of sound for each answer, with the app's model, ${titled(s.model)}. It also takes a file's clips, and its last window is checked on this laptop.`,
+          flashing: "the program is written into it, which takes about a minute, and longer if the model has to be sent too.",
+          flash: "Flash the Daisy Pod with the main program and the app's model? It takes about a minute, and longer if the model has to be sent too.",
+          check: "The Daisy Pod already runs the main program with the app's model. Ask the app to check? Nothing is sent unless that has changed."
+        }),
+        program({
+          label: "Streaming Program",
+          program: "streaming",
+          streams: true,
+          about: (s) => `Names a chord for every step of ${s.stream.stepSeconds.toFixed(2)} s of sound, final when it comes, with a model of its own, ${titled(s.stream.model)}. It takes no file.`,
+          flashing: "the program is written into it and its model is sent, which takes about half a minute.",
+          flash: "Flash the Daisy Pod with the streaming program and its model? It takes about half a minute.",
+          check: "The Daisy Pod already runs the streaming program. Ask the app to check? Its model is sent again if it was lost. Nothing else is sent unless the program has changed."
+        })
+      ]
+    };
+  };
+
+  // The Tools screen's items are made once: the screen is built again when its list changes, and the item that
+  // was selected has to be the same row to stay selected (tui.js).
+  const picker = submenu({
+    label: "Choose the Model",
+    note: (s) => titled(s.model),
+    help: (s) => `The app uses ${titled(s.model)}. Choose another here: it becomes the app's model and is sent to the Daisy Pod if the Daisy Pod holds a different one.`
+      + (s.board.streaming ? " The Daisy Pod runs the streaming program now, with a model of its own. A model chosen here puts the main program back on it." : ""),
+    open: () => modelList(latest)
+  });
+  const programs = submenu({
+    label: "Choose the Daisy Pod's Program",
+    note: (s) => (!s.board.connected ? "" : s.board.streaming ? "Streaming" : "Main"),
+    help: (s) => `The Daisy Pod has two programs. The main program reads windows of sound with the app's model, and takes files. The streaming program names a chord for every step of ${s.stream.stepSeconds.toFixed(2)} s of sound, with a model of its own. Changing the program flashes the Daisy Pod.`,
+    open: programList
+  });
+  const defaults = action({
+    label: "Load Default Settings",
+    help: (s) => `Goes back to the Daisy Pod's line input${s.board.streaming ? "" : " and a 5 s window"}. It does nothing while listening is on.`
+  });
+  defaults.enter = (app) => app.open(confirmPopup(defaults.name, `Go back to the Daisy Pod's line input${latest.board.streaming ? "" : " and a 5 s window"}?`, () => set("device")("daisy")));
+  const commands = [
+    submenu({
+      label: "Pages and Looks",
+      note: "",
+      help: "The app has two pages: this text screen, worked with the keys, and a mouse page with six looks, among them a red LED readout, a fluorescent display, an amber terminal and a hi-fi receiver.",
+      open: pageList
+    }),
+    action({
+      label: "Reconnect to the Daisy Pod",
+      name: "Reconnect",
+      help: "Asks the app to look for the Daisy Pod again, and says what it found. Use it after the cable was pulled or the Daisy Pod was reset.",
+      run: () => feed.send({ type: "reconnect" })
+    }),
+    action({
+      label: "Clear the Last 45 Seconds",
+      help: "Empties the timeline on the Live screen. Listening carries on.",
+      confirm: "Clear the chords on the Live screen?",
+      run: () => feed.send({ type: "clear" })
+    }),
+    defaults,
+    action({
+      label: "Keep This Session as a Recording",
+      help: "Keeps a finished session that was heard through this laptop: its sound and its chords. A session heard by the Daisy Pod leaves no sound on this laptop to keep.",
+      run: () => feed.send({ type: "keep" })
+    }),
+    { ...action({ label: "Save This Session's Chords (.lab)", help: "Downloads the chords named in this session, with their times, as a .lab file. It holds the last 400 chords at most." }), enter: saveChords }
+  ];
+  // The program is offered where the app can put the streaming program on the Daisy Pod: where its files are
+  const tools = (state) => ({
     rows: [
       heading("Tools"),
       rule(),
-      submenu({
-        label: "Choose the Look",
-        note: "",
-        help: "How the app looks: this text screen, or the earlier page in one of its six looks, among them a red LED readout, a fluorescent display, an amber terminal and a hi-fi receiver.",
-        open: lookList
-      }),
-      submenu({
-        label: "Choose the Model",
-        note: "",
-        help: (s) => `The app uses ${s.model.name}. Choose another here: it becomes the app's model and is sent to the Daisy if the Daisy holds a different one.`,
-        open: () => modelList(latest)
-      }),
-      action({
-        label: "Reconnect to the Board",
-        help: "Asks the app to look for the Daisy again. Use it after the cable was pulled or the board was reset. The bottom line says what it found.",
-        run: () => feed.send({ type: "reconnect" })
-      }),
-      action({
-        label: "Clear the Last 45 Seconds",
-        help: "Empties the timeline on the Live screen. Listening carries on.",
-        confirm: "Clear the chords on the Live screen?",
-        run: () => feed.send({ type: "clear" })
-      }),
-      action({
-        label: "Load Default Settings",
-        help: "Goes back to the Daisy's line input and a 5 s window. It does nothing while listening is on.",
-        confirm: "Go back to the Daisy's line input and a 5 s window?",
-        run: () => set("source")("daisy")
-      }),
-      action({
-        label: "Keep This Session as a Recording",
-        help: "Keeps a finished session that was heard through this laptop: its sound and its chords. A session heard by the Daisy leaves no sound on this laptop to keep.",
-        run: () => feed.send({ type: "keep" })
-      }),
-      { ...action({ label: "Save This Session's Chords (.lab)", help: "Downloads the chords named in this session, with their times, as a .lab file. It holds the last 400 chords at most." }), enter: saveChords },
-      action({
-        label: "Open the Earlier Page",
-        help: "The page this screen replaced as the first one. It takes a dropped file, plays a recording under its waveform, scores it against a reference, and has the Look menu.",
-        run: () => { location.href = "classic.html"; }
-      })
+      picker,
+      ...(state.stream.board ? [programs] : []),
+      ...commands
     ]
   });
 
   return [
-    { title: "Live", build: live },
+    { title: "Live", build: live, made: noWindow },
     { title: "Recording", build: recording, made: (s) => s.recordings.map((item) => item.id).join() },
-    { title: "System", build: system },
-    { title: "Tools", build: tools }
+    { title: "System", build: system, made: (s) => listened(s).inSteps },
+    { title: "Tools", build: tools, made: (s) => s.stream.board }
   ];
 }
