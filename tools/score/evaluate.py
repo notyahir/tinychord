@@ -31,6 +31,7 @@ Options. Several values can be given to most, and every combination is run. From
   --decode recording clip  default recording: the decoder runs over the whole recording, or clip by clip
 """
 import argparse
+import csv
 import struct
 import subprocess
 import sys
@@ -349,7 +350,10 @@ if __name__ == "__main__":
     print(f"mean over {len(names)} recordings (%), saved to {results.relative_to(REPO)}/")
     print(f"  {'setting':52s}{'version':26s}" + "".join(f"{rule:>15s}" for rule in RULES))
     for setting, versions in scored.items():
-        lines = [",".join([row["recording"], version] + [f"{row[rule]:.6f}" for rule in RULES]) for version, rows in versions.items() for row in rows]
-        (results / f"{setting}.csv").write_text(",".join(["recording", "version"] + list(RULES)) + "\n" + "".join(line + "\n" for line in lines))
+        with open(results / f"{setting}.csv", "w", newline="") as file:
+            writer = csv.writer(file, lineterminator="\n")  # a recording's name with a comma in it goes in quotes
+            writer.writerow(["recording", "version"] + list(RULES))
+            for version, rows in versions.items():
+                for row in rows: writer.writerow([row["recording"], version] + [f"{row[rule]:.6f}" for rule in RULES])
         for version, rows in versions.items():
             print(f"  {setting:52s}{version:26s}" + "".join(f"{100 * np.nanmean([row[rule] for row in rows]):15.2f}" for rule in RULES))
