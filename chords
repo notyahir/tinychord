@@ -12,6 +12,8 @@
 #   ./chords --live 20                the board records 20 s from its line input, once
 #
 # tools/app/server.py is the app. The board is used when it is plugged in, answers, and no other program is using it.
+# A board running the streaming program (firmware/stream_live, in tinychord_work) works the same way: the app sees
+# which program it runs and reads its chords as they change, a step every 92.9 ms.
 # The Python to use: $TINYCHORD_PYTHON, else the ChordFormer environment beside this repository, else python3.
 here="$(cd "$(dirname "$0")" && pwd -P)"
 python="${TINYCHORD_PYTHON:-$here/../harmony_analysis/ai_experiments/ireal_validation/models/envs/chordformer/bin/python}"

@@ -3,6 +3,7 @@
   ./chords                  the app
   ./chords --live           the app, with the Daisy already listening to its line input
   ./chords --mic            the app, with the laptop's sound input already running
+  ./chords --mic --stream   the same, named by the streaming model on the laptop
   ./chords song.wav         the app, with that recording's chords worked out
 
 This file serves the two pages in tools/app/page/ and answers their requests under /api/: index.html, a text
@@ -15,15 +16,25 @@ its own line input and names the chords of window after window by itself (RunLiv
 window about twice a second. A chord is settled once it has passed the middle of a window; the next window
 may still change what is newer. Stopping the Daisy fetches its last window's sound and runs it on the laptop
 as a check. A laptop session can be kept as a recording.
+If the Daisy runs the streaming program instead (firmware/stream_live, built in tinychord_work), board_with
+(chords_of.py) tells so from its answer, and the app only reads its lines: a chord each time the one shown changes,
+final when it comes, a step every 92.9 ms, and once a second the time, the steps, the input's loudest sample and any
+sound lost. A board that was reset is sent its model first (models/stream_0.17_8bit, a local copy: models/ is not in
+git). With --stream, or "stream" in the request that starts it, a laptop session runs that same chain on the laptop
+in place of windows (stream_laptop, built from tinychord_work on first use), and is read the same way.
 
 Recording. An audio file is cut into clips and run through the board's code on the laptop and, if the Daisy
-is plugged in and holds the model, on the Daisy too, clip by clip, as tools/app/chords_of.py does. Each result is
-kept in eval/own/<id>/ (result.json, chords.lab, and the audio if it was dropped onto the page).
+is plugged in and holds the model, on the Daisy too, clip by clip, as tools/app/chords_of.py does. A Daisy that runs
+the streaming program takes no clips, so the file is then worked out on the laptop only. Each result is kept in
+eval/own/<id>/ (result.json, chords.lab, and the audio if it was dropped onto the page).
 
-Models. The app works with one model at a time, --model at the start. The page can choose another folder of
-models/; if the Daisy holds a different model, the chosen one is sent first, by tools/flash.sh (send_model).
+Models and programs. The app works with one model at a time, --model at the start. The page can choose another
+folder of models/; if the Daisy holds a different model, or runs the streaming program, the chosen one is sent first
+with the main program, by tools/flash.sh (send_model). /api/program puts either program on the Daisy
+(put_streaming): "streaming" flashes firmware/stream_live and sends it its model, "main" flashes firmware/chordformer
+with the app's model.
 
-Options: --live, --mic, --file FILE (with --reference FILE.lab to score it), --model NAME (default
+Options: --live, --mic, --stream, --file FILE (with --reference FILE.lab to score it), --model NAME (default
 distilled_every4), --port N, --no-open.
 """
 import argparse
@@ -40,6 +51,7 @@ import tempfile
 import threading
 import time
 import urllib.parse
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -48,44 +60,79 @@ sys.path.insert(0, str(Path(__file__).absolute().parent.parent))  # tools/, for 
 
 import numpy as np
 
-from board.board_check import (FRAMES_PER_SECOND, MAX_KEYS, SHOWN, asked_for, audio_from_board, check_room, features_on_laptop, fingerprint, first_difference, from_frames,
+from board.board_check import (FRAMES_PER_SECOND, MAX_KEYS, SHOWN, asked_for, audio_from_board, check_room, exchange, features_on_laptop, fingerprint, first_difference, from_frames,
                          keys_needed, per_frame, read_answer, run_on_board_patiently, run_on_laptop)
 from app.chords_live import chords_in, inputs
-from app.chords_of import ATTENTION, POOL, board_with, network_bytes
+from app.chords_of import ATTENTION, POOL, STREAMING, board_with, network_bytes
+from paths import WORK
 from score.evaluate import ALL_BINS, HOP, REPO, SAMPLE_RATE, board_audio, build_frontend, build_runner, data_of, frame_step, frames_in, read_lab, write_lab
 
 HERE = Path(__file__).absolute().parent / "page"
 OWN = REPO / "eval/own"
+STREAM_MODEL = REPO / "models/stream_0.17_8bit/data.bin"  # what the streaming program is sent after a reset (a local copy; models/ is not in git)
+STREAM_PROGRAM = WORK / "firmware/stream_live"  # the streaming program, flashed by put_streaming
+STREAM_LAPTOP = WORK / "stream/cpp/stream_laptop.cpp"  # its live chain, built for the laptop by built_stream
+STREAM_KEYS, STREAM_COST = 54, 15.0  # as the streaming program is built (its Makefile), so that the laptop names the chords the board would
+STEP = 4 * HOP / SAMPLE_RATE  # s of sound in one step of the streaming chain: it reads every 4th frame
 KINDS = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".wav": "audio/wav", ".flac": "audio/flac", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".aiff": "audio/aiff", ".aif": "audio/aiff"}
 
 board_lock = threading.Lock()  # one thing talks to the Daisy at a time
-programs = {}  # the two laptop programs, built once: "runner" and "frontend"
+programs = {}  # the laptop programs, built once: "runner" and "frontend", and "stream" if the laptop streams
 jobs = {}  # recordings being worked on or just finished, by id
 deploy = {"running": False}  # the model being sent to the Daisy, or what came of the last one
 settings = argparse.Namespace()
+on_board = {"streaming": False}  # whether the Daisy runs the streaming program, as last seen
+
+
+# The folder the laptop programs are built in, made on first use and removed when the app closes.
+def scratch():
+    if "folder" not in programs: programs["folder"] = tempfile.mkdtemp(prefix="tinychord_app_")
+    return programs["folder"]
 
 
 # The laptop builds of the board's code, made on first use and kept while the app runs.
 def built():
-    if not programs:
-        programs["folder"] = tempfile.mkdtemp(prefix="tinychord_app_")
-        programs["runner"], programs["frontend"] = build_runner(programs["folder"]), build_frontend(programs["folder"])
+    if "runner" not in programs:
+        programs["runner"], programs["frontend"] = build_runner(scratch()), build_frontend(scratch())
     return programs["runner"], programs["frontend"]
 
 
-# The data file of the model in models/<name>.
+# The streaming program's live chain built for the laptop (stream_laptop.cpp, in tinychord_work beside the streaming
+# program, on the board's code in firmware/common), made on first use and kept while the app runs.
+def built_stream():
+    if "stream" not in programs:
+        for needed in (STREAM_LAPTOP, STREAM_MODEL):
+            if not needed.exists(): raise SystemExit(f"This laptop cannot stream: {needed} is not here.")
+        program = Path(scratch()) / "stream_laptop"
+        made = subprocess.run(["c++", "-std=c++14", "-O2", "-ffp-contract=off", "-I", str(REPO / "firmware/common"), "-o", str(program), str(STREAM_LAPTOP)], capture_output=True, text=True)
+        if made.returncode != 0: raise SystemExit("stream_laptop did not build: " + made.stderr.strip()[-400:])
+        programs["stream"] = program
+    return programs["stream"]
+
+
+# The model file (data.bin) in models/<name>.
 def model_data(name):
     return data_of("board" if name == "full" else f"board_{name}")
 
 
+# Keeps what an answer of board_with says of the program the Daisy runs, and passes the answer on. An answer that
+# says nothing of it (the board is busy with another program, or does not answer) leaves what was seen before, so
+# that the page can still name the board's model while a live session holds the port.
+def seen(port, why):
+    if port is not None or why == STREAMING or why.startswith(("the board holds another", "no board")): on_board["streaming"] = why == STREAMING
+    return port, why
+
+
 # Whether the Daisy is there and holds the model, asked afresh unless it is busy. The port is closed again.
+# A Daisy that runs the streaming program is there too: it is "connected", with "streaming" set.
 def board_status():
-    if not board_lock.acquire(blocking=False): return {"connected": True, "busy": True, "why": "the Daisy is in use"}
+    if not board_lock.acquire(blocking=False): return {"connected": True, "busy": True, "why": "the Daisy Pod is in use", "streaming": on_board["streaming"]}
     try:
-        port, why = board_with(model_data(settings.model))
+        port, why = seen(*board_with(model_data(settings.model)))
         if port is not None: os.close(port)
-        return {"connected": port is not None, "busy": False, "why": why or ""}
+        there = port is not None or why == STREAMING
+        return {"connected": there, "busy": False, "why": "" if there else why, "streaming": on_board["streaming"]}
     finally: board_lock.release()
 
 
@@ -94,11 +141,14 @@ def board_status():
 
 
 class Live:
-    """One live session. `rows` is what has been settled, `tail` what the newest window still shows after it."""
+    """One live session. `rows` is what has been settled, `tail` what the newest window still shows after it.
+    A streaming session (`streaming`) has steps in place of windows: its `tail` is the chord shown now, since `since`."""
+    streaming = False
 
     def __init__(self, source, window, where):
         self.source, self.window, self.where = source, window, where
         self.rows, self.tail, self.settled = [], [], 0.0
+        self.shown, self.since, self.loud = None, 0.0, 0.0
         self.level, self.took, self.heard, self.at = 0.0, 0.0, 0.0, 0.0
         self.note, self.check, self.error, self.work = "", None, "", 0.0
         self.running, self.asked_stop, self.windows, self.saved = True, False, 0, None
@@ -122,7 +172,41 @@ class Live:
         now = self.tail[-1][2] if self.tail else self.rows[-1][2] if self.rows else ""
         return {"running": self.running, "source": self.source, "where": self.where, "window": self.window, "rows": self.rows[-400:], "tail": self.tail, "now": now,
                 "settled": self.settled, "heard": self.heard, "level": self.level, "took": self.took, "work": self.work, "age": time.time() - self.at if self.at else 0.0,
-                "windows": self.windows, "note": self.note, "check": self.check, "error": self.error, "saved": self.saved}
+                "windows": self.windows, "note": self.note, "check": self.check, "error": self.error, "saved": self.saved, "streaming": self.streaming}
+
+    # One line of a streaming run, from the streaming program on the board or from stream_laptop on this laptop, which
+    # print alike: "chord <s> <name>" each time the chord shown changes, final when it comes, and once a second "live
+    # <s> s: <n> steps, loudest <x>, waiting <w> of <room>, lost <k>". `who` runs it, and `silence` is the note for an
+    # input that has been silent for more than 4 s, as a windowed laptop session waits before it says so. Returns
+    # whether the run has ended ("clip done").
+    def stream_line(self, line, who, silence):
+        if line.startswith("chord "):
+            _, at, label = line.split(maxsplit=2)
+            at = float(at)
+            if self.shown is not None and at > self.since: self.rows.append((self.since, at, self.shown))
+            self.shown, self.since = label, at
+            self.heard, self.settled, self.windows = max(self.heard, at), at, max(self.windows, 1)
+        elif status := re.match(r"live\s+([\d.]+) s: (\d+) steps, loudest\s+([\d.]+), waiting \d+ of \d+, lost (\d+)$", line):  # the board prints a space where a minus sign would go
+            self.heard, self.windows, self.level, lost = float(status[1]), max(int(status[2]), 1), float(status[3]), int(status[4])
+            if self.level >= 0.003: self.loud = self.heard
+            self.note = f"{who} lost sound: it fell behind." if lost else silence if self.heard - self.loud > 4 else ""
+        elif line.startswith("step: mean"):
+            self.work = int(line.split()[2]) / 1e6
+        elif stopped := re.match(r"live stopped after (\d+) steps", line):
+            # The run's end: its last step ran (4 n - 2) hops in, as the step for frame read k runs 2 frames after
+            # it. The time heard reaches that, so that the chord shown last, which may have come after the last line
+            # of the second, keeps its row.
+            steps = int(stopped[1])
+            if steps: self.heard, self.windows = max(self.heard, (4 * steps - 2) * HOP / SAMPLE_RATE), max(self.windows, steps)
+        elif line.startswith("clip refused"):
+            raise SystemExit(f"{who} says: {line}")
+        elif line == "clip done":
+            if self.shown is not None and self.heard > self.since: self.rows.append((self.since, self.heard, self.shown))
+            self.tail = []
+            return True
+        self.tail = [(self.since, self.heard, self.shown)] if self.shown is not None else []
+        self.at = time.time()
+        return False
 
     # Asks the session to stop and waits for it, a minute at most.
     def stop(self):
@@ -144,9 +228,10 @@ class DaisyLive(Live):
         data = model_data(settings.model)
         step, frames = frame_step(data), frames_in(self.window)
         with board_lock:
-            port, why = board_with(data)
-            if port is None: raise SystemExit(f"The Daisy cannot be used: {why}.")
+            port, why = seen(*board_with(data, streaming=True))
+            if port is None: raise SystemExit(f"The Daisy Pod cannot be used: {why}.")
             try:
+                if why == STREAMING: return self.listen_stream(port)
                 os.write(port, b"tinychord:live" + struct.pack("<II", frames, asked_for(POOL, ATTENTION, 1, False, "board_read")))
                 text, last, stopping = b"", None, False
                 while True:
@@ -161,7 +246,7 @@ class DaisyLive(Live):
                         block, text = text.split(b"clip done", 1)
                         lines = block.decode(errors="replace").splitlines()
                         refused = [line for line in lines if line.startswith("clip refused")]
-                        if refused: raise SystemExit("The Daisy says: " + refused[0])
+                        if refused: raise SystemExit("The Daisy Pod says: " + refused[0])
                         began = [line for line in lines if line.startswith("live window ends")]
                         if began:
                             answer, words = read_answer(lines), began[0].split()
@@ -170,7 +255,7 @@ class DaisyLive(Live):
                             self.level = float(words[-1])
                             self.took = [int(line.split()[3]) / 1000 for line in lines if line.startswith("live window took")][0]
                             self.work = (answer.get("frontend_ms", 0) + answer.get("network_ms", 0) + answer.get("decoder_ms", 0)) / 1000
-                            self.note = "The Daisy hears silence. Is something plugged into the Pod's line input, and playing?" if answer["quiet"] else ""
+                            self.note = "The Daisy Pod hears silence. Is something plugged into its line input, and playing?" if answer["quiet"] else ""
                             self.take([(end - length + a, end - length + b, label) for a, b, label in answer["chords"]], end - length, end)
                             last = answer
                         if any(line.startswith("live stopped") for line in lines): ended = True
@@ -190,6 +275,44 @@ class DaisyLive(Live):
             finally: os.close(port)
 
 
+    # The board runs the streaming program instead (firmware/stream_live, kept in tinychord_work for now): a step
+    # every 92.9 ms, each frame read through the network once, and a line each time the chord shown changes, which is
+    # final when it comes (stream_line reads them). Its model lives in the board's SDRAM, so after a reset it is sent
+    # again first (stream_model_onto).
+    def listen_stream(self, port):
+        self.streaming = True
+        stream_model_onto(port, exchange(port, b"tinychord:stop", 8)[0])
+        self.where, self.window, self.took = "the Daisy Pod's line input, streaming", STEP, STEP
+        os.write(port, b"tinychord:live" + struct.pack("<II", 1, 1))  # the board's inbox drops a message of 0 frames; the window is not used
+        text, stopping = b"", False
+        while True:
+            if select.select([port], [], [], 0.2)[0]:
+                try: text += os.read(port, 65536)
+                except BlockingIOError: pass
+            if self.asked_stop and not stopping:
+                stopping = True
+                os.write(port, b"tinychord:stop")
+            *complete, text = text.split(b"\n")
+            for line in (raw.decode(errors="replace").strip() for raw in complete):
+                if self.stream_line(line, "The Daisy Pod", "The Daisy Pod hears silence. Is something plugged into its line input, and playing?"): return
+
+
+# Sends the streaming program its model (STREAM_MODEL) if it has none: the model lives in the board's SDRAM, which a
+# reset empties. `lines` is the program's last answer, which says "no model yet" then. Returns what the program
+# said of the model it loaded ("model <n> bytes, adler32 <x>", "test clip <n> frames, fingerprint <x>"), or nothing
+# if it had one already.
+def stream_model_onto(port, lines):
+    if not any("no model yet" in line for line in lines): return []
+    if not STREAM_MODEL.exists(): raise SystemExit(f"The Daisy Pod runs the streaming program but has no model, and {STREAM_MODEL} is not here.")
+    data = STREAM_MODEL.read_bytes()
+    lines, _, _ = exchange(port, b"tinychord:data" + struct.pack("<II", len(data), zlib.adler32(data)) + data, 60)
+    if "data done" not in lines: raise SystemExit("The Daisy Pod refused the streaming model: " + " ".join(lines[-2:]))
+    return [line.strip() for line in lines if line.startswith(("model ", "test clip "))]
+
+
+SILENT = "The input is silent. If this is the microphone, macOS may be asking, or may have refused: System Settings, Privacy & Security, Microphone."
+
+
 class LaptopLive(Live):
     """A sound input of this laptop (or a file standing in for one), through the board's code on the laptop."""
 
@@ -198,14 +321,25 @@ class LaptopLive(Live):
         self.lock = threading.Lock()  # sound and count change together: whoever reads both holds this
         super().__init__(source, window, where)
 
-    # Reads the sound as it comes and keeps its last twenty minutes. Runs in its own thread until ffmpeg ends.
-    def hear(self, process):
-        while True:
-            piece = process.stdout.read(2 * 1024)
-            if not piece: return
-            with self.lock:
-                self.sound = np.concatenate([self.sound, np.frombuffer(piece[:len(piece) // 2 * 2], dtype=np.int16)])[-20 * 60 * SAMPLE_RATE:]
-                self.count += len(piece) // 2
+    # Reads the sound as it comes and keeps its last twenty minutes. Runs in its own thread until ffmpeg ends. A
+    # streaming session also passes each piece on, as it came, to `onward` (the streaming chain's input), and closes
+    # that at the end, which ends the chain.
+    def hear(self, process, onward=None):
+        try:
+            while True:
+                piece = process.stdout.read(2 * 1024)
+                if not piece: return
+                with self.lock:
+                    self.sound = np.concatenate([self.sound, np.frombuffer(piece[:len(piece) // 2 * 2], dtype=np.int16)])[-20 * 60 * SAMPLE_RATE:]
+                    self.count += len(piece) // 2
+                if onward is not None:
+                    onward.write(piece)
+                    onward.flush()
+        except (BrokenPipeError, ValueError): pass  # the chain ended first
+        finally:
+            if onward is not None:
+                try: onward.close()
+                except OSError: pass
 
     def listen(self):
         data, (runner, frontend) = model_data(settings.model), built()
@@ -231,8 +365,7 @@ class LaptopLive(Live):
                     done = count
                     self.level = float(abs(samples[-SAMPLE_RATE // 2:].astype(np.int32)).max()) / 32768
                     if self.level >= 0.003: silent_since = time.time()
-                    self.note = ("The input is silent. If this is the microphone, macOS may be asking, or may have refused: System Settings, Privacy & Security, Microphone."
-                                 if time.time() - silent_since > 4 else "")
+                    self.note = SILENT if time.time() - silent_since > 4 else ""
                     names, _ = chords_in(samples, folder, runner, frontend, data, 1)
                     end, length = count / SAMPLE_RATE, len(names) / FRAMES_PER_SECOND
                     self.take([(end - length + a, end - length + b, label) for a, b, label in from_frames(names, 0.0)], end - length, end)
@@ -263,33 +396,80 @@ class LaptopLive(Live):
         rows = [(max(a - offset, 0.0), b - offset, label) for a, b, label in self.rows if b - offset > 0]
         soundfile.write(folder / "audio.wav", heard, SAMPLE_RATE, subtype="PCM_16")
         write_lab(rows, folder / "chords.lab")
-        result = {"id": folder.name, "name": name, "created": time.time(), "seconds": len(heard) / SAMPLE_RATE, "model": settings.model, "model_mb": network_bytes(model_data(settings.model)) / 1e6,
+        model, data = (STREAM_MODEL.parent.name, STREAM_MODEL) if self.streaming else (settings.model, model_data(settings.model))
+        how = (f"a step every {STEP * 1000:.1f} ms, by the streaming program's code on the laptop" if self.streaming else
+               f"in windows of {self.window:g} s, by the Daisy Pod's code on the laptop")
+        result = {"id": folder.name, "name": name, "created": time.time(), "seconds": len(heard) / SAMPLE_RATE, "model": model, "model_mb": network_bytes(data) / 1e6,
                   "clip_seconds": self.window, "shifts": 1, "rows": rows, "laptop_seconds": None, "board": None, "reference": None, "audio": str(folder / "audio.wav"),
-                  "live": f"Named live from {self.where}, in windows of {self.window:g} s, by the board's code on the laptop.", **peaks_of(heard)}
+                  "live": f"Named live from {self.where}, {how}.", **peaks_of(heard)}
         (folder / "result.json").write_text(json.dumps(result))
         self.saved = folder.name
         return folder.name
 
 
+class LaptopStream(LaptopLive):
+    """A sound input of this laptop, or a file standing in for one, through the streaming model on the laptop: the live
+    chain the streaming program runs on the board, one sample at a time (stream_laptop), which prints what the board
+    prints. A step every 92.9 ms, and each chord final when it comes. The sound is kept, as in a laptop session."""
+    streaming = True
+
+    def listen(self):
+        program = built_stream()
+        self.count, last, self.took = 0, "", STEP  # an answer every step, as the Daisy's streaming session says
+        with tempfile.TemporaryDirectory() as folder:
+            errors = open(Path(folder) / "ffmpeg.txt", "w+")
+            process = subprocess.Popen(["ffmpeg", "-hide_banner", "-loglevel", "error", "-probesize", "32", "-analyzeduration", "0", *self.command, "-ac", "1", "-ar", str(SAMPLE_RATE),
+                                        "-f", "s16le", "-"], stdout=subprocess.PIPE, stderr=errors, stdin=subprocess.DEVNULL)
+            chain = subprocess.Popen([str(program), str(STREAM_MODEL), str(STREAM_KEYS), str(STREAM_COST), "60"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            threading.Thread(target=self.hear, args=(process, chain.stdin), daemon=True).start()
+            text, stopping, ended = b"", False, False
+            try:
+                while not ended:
+                    if self.asked_stop and not stopping:
+                        stopping = True
+                        process.terminate()  # the chain then takes what it was sent, says how it went, and ends
+                    if not select.select([chain.stdout], [], [], 0.2)[0]: continue
+                    piece = os.read(chain.stdout.fileno(), 65536)
+                    if not piece: break
+                    *complete, text = (text + piece).split(b"\n")
+                    for line in (raw.decode(errors="replace").strip() for raw in complete):
+                        last = line or last
+                        ended = ended or self.stream_line(line, "This laptop", SILENT)
+            finally:
+                process.terminate()
+                if chain.poll() is None:
+                    try: chain.wait(timeout=10)
+                    except subprocess.TimeoutExpired: chain.kill()
+            errors.seek(0)
+            said = errors.read().strip()
+            if said and not stopping: raise SystemExit("ffmpeg stopped: " + said.splitlines()[-1] + " If this is the microphone, allow it for the terminal in System Settings, Privacy & Security, Microphone.")
+            if not ended: raise SystemExit(f"stream_laptop stopped before the end of the sound. Its last words: {last}")
+
+
 live = None
 
 
-# Starts the live session the page asked for: the Daisy, a file replayed, or one of the laptop's sound inputs.
+# Starts the live session the page asked for: the Daisy, a file replayed, or one of the laptop's sound inputs. A
+# laptop session streams if it asks to ("stream": true), or by default with --stream. The Daisy streams when it runs
+# the streaming program, whatever was asked.
 def start_live(asked):
     global live
     if live is not None and live.running: return {"error": "A live session is already running."}
-    if deploy["running"]: return {"error": "A model is being sent to the Daisy. Wait until it is done."}
-    window = float(asked.get("window") or (5 if asked.get("source") == "daisy" else 20))
+    if deploy["running"]: return {"error": "A model is being sent to the Daisy Pod. Wait until it is done."}
+    stream = asked.get("source") != "daisy" and bool(asked.get("stream", settings.stream))
+    if stream and not stream_state()["laptop"]: return {"error": f"This laptop cannot stream: it needs {STREAM_LAPTOP} and {STREAM_MODEL}."}
+    window = STEP if stream else float(asked.get("window") or (5 if asked.get("source") == "daisy" else 20))
+    laptop, how = (LaptopStream, ", streaming") if stream else (LaptopLive, "")
     if asked.get("source") == "daisy":
-        live = DaisyLive("daisy", window, "the Daisy's line input")
+        live = DaisyLive("daisy", window, "the Daisy Pod's line input")
     elif asked.get("source") == "replay":
         path = Path(asked.get("path", ""))
         if not path.exists(): return {"error": f"{path} does not exist."}
-        live = LaptopLive("replay", window, f"{path.name}, replayed", ["-re", "-i", str(path)])
+        live = laptop("replay", window, f"{path.name}, replayed{how}", ["-re", "-i", str(path)])
     else:
         found = inputs()
         chosen = [(number, name) for number, name in found if str(asked.get("input")) == str(number)]
-        live = LaptopLive("laptop", window, chosen[0][1] if chosen else "the default sound input", ["-f", "avfoundation", "-i", f":{chosen[0][0] if chosen else 'default'}"])
+        live = laptop("laptop", window, (chosen[0][1] if chosen else "the default sound input") + how, ["-f", "avfoundation", "-i", f":{chosen[0][0] if chosen else 'default'}"])
     return {"started": True}
 
 
@@ -318,7 +498,7 @@ def analyze(job):
         data = model_data(job["model"])
         step, clip_frames = frame_step(data), frames_in(job["clip_seconds"])
         check_room(clip_frames, step)
-        if keys_needed(clip_frames, step, POOL) > MAX_KEYS: raise SystemExit(f"Clips of {job['clip_seconds']:g} s need more attention keys than the board has room for.")
+        if keys_needed(clip_frames, step, POOL) > MAX_KEYS: raise SystemExit(f"Clips of {job['clip_seconds']:g} s need more attention keys than the Daisy Pod has room for.")
         job["stage"] = "Reading the sound"
         try: music, _ = librosa.load(job["audio"], sr=SAMPLE_RATE, mono=True)
         except Exception as wrong: raise SystemExit(f"{job['name']} could not be read as sound ({type(wrong).__name__}: {wrong}).".replace(": )", ")"))  # librosa's own words are often empty
@@ -328,7 +508,7 @@ def analyze(job):
         runner, frontend = built()
         folder = Path(job["folder"])
         with tempfile.TemporaryDirectory() as work:
-            job["stage"] = "The board's code on the laptop"
+            job["stage"] = "The Daisy Pod's code on the laptop"
             audio_file, feature_file, lab = Path(work) / "audio.s16", Path(work) / "features.f32", Path(work) / "laptop.lab"
             samples.tofile(audio_file)
             began = time.monotonic()
@@ -346,14 +526,14 @@ def analyze(job):
         board = None
         if job["board"]:
             with board_lock:
-                port, why = board_with(data)
+                port, why = seen(*board_with(data))
                 if port is None: result["board"] = {"used": False, "why": why}
                 else:
                     try:
                         board, board_ms, intact, clips = [], 0.0, True, -(-total // clip_frames)
                         for number, first in enumerate(range(0, total, clip_frames)):
                             frames = min(clip_frames, total - first)
-                            job["stage"] = f"The Daisy: clip {number + 1} of {clips}, {frames / FRAMES_PER_SECOND:.0f} s of sound"
+                            job["stage"] = f"The Daisy Pod: clip {number + 1} of {clips}, {frames / FRAMES_PER_SECOND:.0f} s"
                             clip = np.ascontiguousarray(features[first:first + frames])
                             port, answer, _, _ = run_on_board_patiently(port, clip, POOL, ATTENTION, samples[first * HOP:(first + frames) * HOP], job["shifts"], False)
                             board += per_frame(answer["chords"], frames)
@@ -408,10 +588,13 @@ def recordings():
 # Models
 
 
-# The models that can be chosen: the folders of models/ with a data.bin, and how many MB of each file are the
-# network. One made with linear attention is left out: the board's program was not built for it.
+# The models that can be chosen: the folders of models/ with a data.bin, and how many MB of each model file
+# are the weights. One made with linear attention is left out: the board's program was not built for it.
 def models():
-    return [{"name": path.parent.name, "mb": network_bytes(path) / 1e6} for path in sorted((REPO / "models").glob("*/data.bin")) if "linattn" not in path.parent.name]
+    # Not a streaming model: it runs only in the streaming program, which gets it over USB (stream_model_onto), and
+    # in stream_laptop
+    return [{"name": path.parent.name, "mb": network_bytes(path) / 1e6} for path in sorted((REPO / "models").glob("*/data.bin"))
+            if "linattn" not in path.parent.name and not (path.parent / "stream.json").exists()]
 
 
 # Whether a Daisy sits in its bootloader, waiting for a program. It has no serial port then, but dfu-util sees
@@ -427,15 +610,18 @@ def deploy_state():
     return {key: deploy.get(key) for key in ("running", "name", "stage", "progress", "result", "failed")}
 
 
-# Runs tools/flash.sh for this model file, as it is run by hand: DATA=models/<name>/data.bin tools/flash.sh
-# chordformer 30. That sends the model if the board does not have this file, flashes the program again, and
-# listens for 30 s while the board checks itself against PyTorch's answer for the clip inside the model's
-# file. Leaves its progress in `deploy` and returns what the script said, and its last lines.
+# Runs tools/flash.sh as it is run by hand. For the main program with a model file: DATA=models/<name>/data.bin
+# tools/flash.sh chordformer 30. That sends the model if the board does not have this file, flashes the program
+# again, and listens for 30 s while the board checks itself against PyTorch's answer for the test clip inside the
+# model file. For the streaming program: tinychord_work/tools/flash.sh stream_live 8, the same script reached from
+# there, so that it finds that folder's firmware/. Leaves its progress in `deploy` and returns what the script said,
+# and its last lines.
 # The script gets a process group of its own, so that Ctrl-C in the app's terminal does not cut a transfer:
 # a cut one leaves half a model on the board. It does not get a session of its own: started that way it is
 # killed by a hang-up signal the moment the board leaves its port to restart.
-def flash(data):
-    script = subprocess.Popen([str(REPO / "tools/flash.sh"), "chordformer", "30"], env=dict(os.environ, DATA=str(data.resolve())), stdin=subprocess.DEVNULL,
+def flash(program, data=None, folder=REPO, seconds=30):
+    environment = dict(os.environ, DATA=str(data.resolve())) if data is not None else {name: value for name, value in os.environ.items() if name != "DATA"}
+    script = subprocess.Popen([str(folder / "tools/flash.sh"), program, str(seconds)], env=environment, stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, preexec_fn=os.setpgrp)
     deploy["script"], text, lines = script, "", []
     while True:
@@ -447,53 +633,114 @@ def flash(data):
         percent = re.search(r"(\d+)%", lines[-1])
         deploy["sent"] = deploy["sent"] or lines[-1].startswith("Wrote sector")  # tools/board/dfu_send.py, a line for each sector it has written
         deploy["progress"] = int(percent.group(1)) / 100 if percent else None
-        deploy["stage"] = "Flashed. The Daisy is starting and checking itself" if "Flashed chordformer." in text else re.sub(r"\s+", " ", re.sub(r"\[[= ]*\]", " ", lines[-1]))[:160]
+        deploy["stage"] = (("Flashed. The Daisy Pod is starting and checking itself" if data is not None else "Flashed. The Daisy Pod is starting") if f"Flashed {program}." in text else
+                           re.sub(r"\s+", " ", re.sub(r"\[[= ]*\]", " ", lines[-1]))[:160])
     code = script.wait()
     return text, f"tools/flash.sh ended with {f'signal {-code}' if code < 0 else f'code {code}'}. Its last words: " + " / ".join(lines[-3:]) + "."
 
 
-# Makes `name` the app's model. If a Daisy is plugged in and does not hold it, the model is sent first (flash
-# above). Runs in its own thread and leaves its progress and then its result in `deploy`. A Daisy that waits
-# in its bootloader with no program running is sent to as well: a send that was cut leaves it so.
+# Whether a send to the Daisy may flash it: not while another program holds its port, and not when none is
+# plugged in, unless one waits in its bootloader with no program running (a send that was cut leaves it so). A
+# board that does not answer is flashed: tools/flash.sh asks it to enter flash mode, and else asks for its buttons.
+def may_flash(why):
+    return not why.startswith("another") and not (why.startswith("no board") and not waiting_for_flash())
+
+
+# Makes `name` the app's model. If a Daisy is plugged in and does not hold it, or runs the streaming program, the model
+# is sent first with the main program (flash above). Runs in its own thread (deploying) and leaves its progress and
+# then its result in `deploy`.
 def send_model(name):
     data, began = model_data(name), time.time()
-    try:
-        with board_lock:
-            deploy["stage"] = "Asking the Daisy what it holds"
-            port, why = board_with(data)
-            if port is not None:
-                os.close(port)
-                settings.model = name
-                deploy["result"] = f"The Daisy already holds {name}. Nothing was sent."
-            elif why.startswith("another") or (why.startswith("no board") and not waiting_for_flash()):  # this laptop can still use the model
-                settings.model = name
-                deploy["result"] = f"The app uses {name} now, on this laptop. Nothing was sent to the Daisy: {why}."
-            else:
-                text, ended = flash(data)
-                if "Flashed chordformer." not in text: raise SystemExit(ended)
-                deploy["stage"] = "Asking the Daisy what it holds now"
-                port, why = board_with(data)
-                if port is None: raise SystemExit(f"The model was sent, but the Daisy does not show it: {why}.")
-                os.close(port)
-                settings.model = name
-                check = [line.strip() for line in text.splitlines() if line.startswith("chords against PyTorch")]
-                deploy["result"] = (f"The Daisy holds {name}. Sending and checking took {(time.time() - began) / 60:.1f} minutes. "
-                                    + (f"The Daisy's own check, {check[-1]}." if check else "The Daisy printed no check of itself in 30 s."))
-    except SystemExit as stopped: deploy["failed"] = str(stopped) + (" The Daisy may be left without a whole model or program: send a model again before using it." if deploy["sent"] else "")
+    with board_lock:
+        deploy["stage"] = "Asking the Daisy Pod what it holds"
+        port, why = seen(*board_with(data))
+        if port is not None:
+            os.close(port)
+            settings.model = name
+            deploy["result"] = f"The Daisy Pod already holds {name}. Nothing was sent."
+        elif not may_flash(why):  # this laptop can still use the model
+            settings.model = name
+            deploy["result"] = f"The app uses {name} now, on this laptop. Nothing was sent to the Daisy Pod: {why}."
+        else:
+            text, ended = flash("chordformer", data)
+            if "Flashed chordformer." not in text: raise SystemExit(ended)
+            deploy["stage"] = "Asking the Daisy Pod what it holds now"
+            port, after = seen(*board_with(data))
+            if port is None: raise SystemExit(f"The model was sent, but the Daisy Pod does not show it: {after}.")
+            os.close(port)
+            settings.model = name
+            check = [line.strip() for line in text.splitlines() if line.startswith("chords against PyTorch")]
+            deploy["result"] = (("The Daisy Pod ran the streaming program, and runs the main program again. " if why == STREAMING else "")
+                                + f"The Daisy Pod holds {name}. Sending and checking took {(time.time() - began) / 60:.1f} minutes. "
+                                + (f"The Daisy Pod's own check, {check[-1]}." if check else "The Daisy Pod printed no check of itself in 30 s."))
+
+
+# Puts the streaming program on the Daisy (firmware/stream_live, from tinychord_work), then sends it its model, which it
+# keeps in SDRAM. A Daisy that runs it already is only sent its model, if it has none. Runs in its own thread
+# (deploying) and leaves its progress and then its result in `deploy`.
+def put_streaming():
+    began = time.time()
+    with board_lock:
+        deploy["stage"] = "Asking the Daisy Pod what it runs"
+        port, why = seen(*board_with(model_data(settings.model), streaming=True))
+        if why != STREAMING:
+            if port is not None: os.close(port)  # the main program, with the app's model: there is no reason then
+            elif not may_flash(why): raise SystemExit(f"The streaming program was not put on the Daisy Pod: {why}.")
+            text, ended = flash("stream_live", folder=WORK, seconds=8)
+            if "Flashed stream_live." not in text: raise SystemExit(ended)
+            deploy["stage"] = "Sending the streaming model"
+            port, after = seen(*board_with(model_data(settings.model), streaming=True))
+            if after != STREAMING:
+                if port is not None: os.close(port)
+                raise SystemExit(f"The streaming program was flashed, but the Daisy Pod does not answer as it: {after or 'it answers as the main program'}.")
+        try: loaded = stream_model_onto(port, exchange(port, b"tinychord:stop", 8)[0])
+        finally: os.close(port)
+        said = f" It says: {'; '.join(loaded)}." if loaded else ""
+        deploy["result"] = (f"The Daisy Pod already runs the streaming program{', and was sent its model' if loaded else ', with its model'}.{said}" if why == STREAMING else
+                            f"The Daisy Pod runs the streaming program, with {STREAM_MODEL.parent.name}. Flashing and sending took {(time.time() - began) / 60:.1f} minutes.{said}")
+
+
+# Runs one send to the Daisy (send_model or put_streaming) and keeps how it ended in `deploy`.
+def deploying(work, *given):
+    try: work(*given)
+    except SystemExit as stopped: deploy["failed"] = str(stopped) + (" The Daisy Pod may be left without a whole model or program: send a model again before using it." if deploy["sent"] else "")
     except Exception as wrong: deploy["failed"] = f"{type(wrong).__name__}: {wrong}"
     deploy.update(running=False, stage="", progress=None, script=None)
 
 
-# Starts send_model in a thread of its own, unless a send, a live session or a recording is under way.
-def start_model(name):
-    if name not in [model["name"] for model in models()]: return {"error": f"There is no model {name} that can be sent."}
+# Starts a send to the Daisy in a thread of its own, unless a send, a live session or a recording is under way.
+# `name` is what the page shows as being sent.
+def start_deploy(name, work, *given):
     if deploy["running"]: return {"error": "A model is already being sent."}
     if live is not None and live.running: return {"error": "Stop listening first."}
     if any(not job["done"] for job in jobs.values()): return {"error": "A recording is being worked on. Wait until it is done."}
     deploy.clear()
     deploy.update(running=True, name=name, stage="Starting", progress=None, result=None, failed=None, sent=False, script=None)
-    threading.Thread(target=send_model, args=(name,), daemon=True).start()
+    threading.Thread(target=deploying, args=(work, *given), daemon=True).start()
     return {"started": True}
+
+
+# Makes `name` the app's model, sending it to the Daisy if need be (send_model).
+def start_model(name):
+    if name not in [model["name"] for model in models()]: return {"error": f"There is no model {name} that can be sent."}
+    return start_deploy(name, send_model, name)
+
+
+# Puts a program on the Daisy: "streaming" (put_streaming), or "main", firmware/chordformer with the app's model
+# (send_model, which flashes only a Daisy that does not run it with that model).
+def start_program(program):
+    if program == "main": return start_deploy(settings.model, send_model, settings.model)
+    if program != "streaming": return {"error": f"There is no program {program}: the programs are streaming and main."}
+    if not stream_state()["board"]: return {"error": f"The streaming program cannot be put on the Daisy Pod from here: it needs {STREAM_PROGRAM} and {STREAM_MODEL}."}
+    return start_deploy("the streaming program", put_streaming)
+
+
+# What the page is told of streaming: the streaming model, whether this laptop can stream (laptop), whether the
+# streaming program can be put on the Daisy (board), and whether laptop sessions stream unless asked (default, --stream).
+def stream_state():
+    have = STREAM_MODEL.exists()
+    return {"model": STREAM_MODEL.parent.name, "model_mb": network_bytes(STREAM_MODEL) / 1e6 if have else None, "laptop": have and STREAM_LAPTOP.exists(),
+            "board": have and (STREAM_PROGRAM / "Makefile").exists(), "default": bool(settings.stream)}
 
 
 # ------------------------------------------------------------------------------------------------------------
@@ -547,8 +794,14 @@ class Handler(BaseHTTPRequestHandler):
         url = urllib.parse.urlparse(self.path)
         asked = dict(urllib.parse.parse_qsl(url.query))
         if url.path == "/api/status":
-            data = model_data(settings.model)
-            return self.send({"model": settings.model, "model_mb": network_bytes(data) / 1e6, "step": frame_step(data), "board": board_status(), "inputs": inputs(), "start": settings.start})
+            # "model" is the app's own, for windows of sound and for files, whatever session runs. board "model" is the
+            # one the Daisy runs, and "stream" what streaming there is (stream_state), with the streaming model. Which
+            # of them names the chords of a session is that session's "streaming" (/api/live).
+            data, board, stream = model_data(settings.model), board_status(), stream_state()
+            board["model"] = (stream["model"] if board["streaming"] else settings.model) if board["connected"] else None
+            board["model_mb"] = (stream["model_mb"] if board["streaming"] else network_bytes(data) / 1e6) if board["connected"] else None
+            return self.send({"model": settings.model, "model_mb": network_bytes(data) / 1e6,
+                              "step": frame_step(data), "board": board, "stream": stream, "inputs": inputs(), "start": settings.start})
         if url.path == "/api/live": return self.send(live.state() if live is not None else {"running": False, "rows": [], "tail": [], "now": ""})
         if url.path == "/api/recordings": return self.send(recordings())
         if url.path == "/api/models": return self.send({"models": models(), "deploy": deploy_state()})
@@ -587,6 +840,7 @@ class Handler(BaseHTTPRequestHandler):
             kept = live.keep() if isinstance(live, LaptopLive) else None
             return self.send({"id": kept} if kept else {"error": "There is no finished laptop session to keep."})
         if url.path == "/api/model": return self.send(start_model(json.loads(sent or b"{}").get("name", "")))
+        if url.path == "/api/program": return self.send(start_program(json.loads(sent or b"{}").get("program", "")))
         if url.path == "/api/upload":  # the sound of a file dropped onto the page; a reference's chords may follow
             name = Path(asked.get("name", "recording.wav")).name
             folder = OWN / slug(Path(name).stem)
@@ -603,7 +857,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/run":
             given = json.loads(sent or b"{}")
             if any(not job["done"] for job in jobs.values()): return self.send({"error": "Another recording is being worked on."})
-            if deploy["running"]: return self.send({"error": "A model is being sent to the Daisy. Wait until it is done."})
+            if deploy["running"]: return self.send({"error": "A model is being sent to the Daisy Pod. Wait until it is done."})
             if given.get("path"):  # a file named by where it is on this computer
                 audio = Path(given["path"]).expanduser()
                 if not audio.exists(): return self.send({"error": f"{audio} does not exist."})
@@ -631,6 +885,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="TinyChord's app: live chords and recordings, in the browser.")
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--mic", action="store_true")
+    parser.add_argument("--stream", action="store_true", help="laptop sessions run the streaming model, unless the page asks otherwise")
     parser.add_argument("--file", type=Path)
     parser.add_argument("--reference", type=Path)
     parser.add_argument("--model", default="distilled_every4")
@@ -665,7 +920,7 @@ if __name__ == "__main__":
         if live is not None and live.running: live.stop()  # the Daisy is told to stop listening before the app goes
         script = deploy.get("script")
         if script is not None and script.poll() is None:
-            if deploy["sent"]: print("A model is still being sent to the Daisy. tools/flash.sh carries on by itself: leave the board plugged in until `pgrep -f dfu_send` shows nothing.")
+            if deploy["sent"]: print("A model is still being sent to the Daisy Pod. tools/flash.sh carries on by itself: leave it plugged in until `pgrep -f dfu_send` shows nothing.")
             else: os.killpg(script.pid, signal.SIGTERM)  # it was still waiting for the board, and has written nothing
     finally:
         if programs.get("folder"): shutil.rmtree(programs["folder"], ignore_errors=True)

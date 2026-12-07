@@ -70,17 +70,32 @@ def clock(seconds):
     return f"{int(seconds // 60)}:{seconds % 60:04.1f}"
 
 
+# What board_with says of a board that runs the streaming program (firmware/stream_live, built in tinychord_work)
+# instead of firmware/chordformer. That program holds a streaming model, which names the chords as the sound
+# arrives, and it takes no clips.
+STREAMING = "it runs the streaming program, which takes no clips"
+
+
+# Whether the board's answer comes from the streaming program. Asked anything it does not take, such as how much
+# memory it uses, it refuses: "clip refused: no model yet" before it has been sent its model, "clip refused: this
+# program takes a model, audio, live and stop" after. The main program never says either.
+def streaming_answer(lines):
+    return any(line.startswith(("clip refused: no model yet", "clip refused: this program takes")) for line in lines)
+
+
 # Opens the board if one is plugged in, answers within a few seconds, and holds this model: it is asked how
 # much memory it uses, which takes under a second, and its first lines give its model's checksum and number of
-# bytes. Returns the port and nothing, or no port and the reason in words.
-def board_with(data):
+# bytes. Returns the port and nothing, or no port and the reason in words. A board that runs the streaming
+# program holds no model of this kind, and the answer is STREAMING: with its port only for a caller that asks with
+# streaming=True and can use that program, and without for the others.
+def board_with(data, streaming=False):
     if not glob.glob("/dev/cu.usbmodem*"): return None, "no board is plugged in"
     # Another program that has the board's port open is reading what it prints: opening it here would take
     # lines away from that program, and a stop sent here would end its live chords. So the board is left to
     # it.
     holders = subprocess.run(["lsof", "-t", *glob.glob("/dev/cu.usbmodem*")], capture_output=True, text=True).stdout.split()
     others = [pid for pid in holders if pid != str(os.getpid())]
-    if others: return None, f"another TinyChord program is using it (process {others[0]}; close that one first)"
+    if others: return None, f"another TinyChord program is using the board (process {others[0]}; close that one first)"
     try:
         port = open_board()
         try: lines, _, _ = exchange(port, b"tinychord:memory", 8)
@@ -92,6 +107,10 @@ def board_with(data):
             while select.select([port], [], [], 0.5)[0]: os.read(port, 65536)
             lines, _, _ = exchange(port, b"tinychord:memory", 8)
     except (SystemExit, OSError): return None, "the board does not answer (is it running firmware/chordformer?)"
+    if streaming_answer(lines):
+        if streaming: return port, STREAMING
+        os.close(port)  # left open, the port would keep every other TinyChord program away from the board (see above)
+        return None, STREAMING
     held = [int(line.split()[2]) for line in lines if line.startswith("memory model ")]
     # Two models can have the same number of bytes (models/full and models/distilled_every4 do), so the board
     # also gives the checksum of its model. A program that gives none is taken at its number of bytes.
