@@ -8,6 +8,7 @@ The board's own code, built to run on a laptop. These programs read files, cut r
 | `audio_features.cpp` | The front end | the same |
 | `tiny_check.cpp` | The 256 KB program's network and decoder against the main program's | you, by hand |
 | `chord_lights.cpp` | The lights' colours for each chord | you, by hand |
+| `chord_screen.cpp` | How the screen writes each chord, and its pictures | you, by hand, with libDaisy |
 
 The Python tools build the first two when they need them:
 
@@ -73,3 +74,12 @@ c++ -std=c++14 -O2 -o chord_lights tools/laptop/chord_lights.cpp
 ```
 
 prints one line for each chord named, or for every chord of the model.
+
+```
+c++ -std=c++14 -O2 -I $LIBDAISY/src -o chord_screen -x c++ tools/laptop/chord_screen.cpp $LIBDAISY/src/util/oled_fonts.c
+./chord_screen data.bin [CHORD ...]
+./chord_screen data.bin --draw C:maj7
+./chord_screen data.bin --draw Ready ""
+```
+
+prints how the board's screen writes each chord named, or every chord of the model. With `--draw` it prints one picture of the screen, 64 rows of 128 characters with `#` for a lit pixel: a chord as it stands while live chords run, or a word and the detail under it. `LIBDAISY` is where libDaisy is; the fonts are its own.

@@ -39,6 +39,7 @@ These are small programs around `firmware/common/`. The Python tools compile the
 | `audio_features.cpp` | Runs the front end |
 | `tiny_check.cpp` | Checks the 256 KB program's network and decoder against the main program's |
 | `chord_lights.cpp` | Prints the colours the board's two lights show for each chord |
+| `chord_screen.cpp` | Prints how the board's screen writes each chord, and draws its pictures. Needs libDaisy's fonts |
 
 ## `score/`: measure accuracy
 
