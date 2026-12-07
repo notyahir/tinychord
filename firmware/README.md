@@ -4,7 +4,7 @@ The code that runs on the Daisy Pod. It is C++. Most of it is also compiled for 
 
 | Folder | What it is |
 |---|---|
-| [`common/`](common/) | The chord recognizer: front end, network, decoder. All of that compiles for the board and for a laptop. In `int8_linear.h`, `#ifdef __arm__` picks the chip's own multiply instructions on the board and plain C++ on a laptop. Two files, `clip_inbox.h` and `remote_flash.h`, need libDaisy (the Daisy boards' own library) and compile only for the board |
+| [`common/`](common/) | The chord recognizer: front end, network, decoder. All of that compiles for the board and for a laptop. In `int8_linear.h`, `#ifdef __arm__` picks the chip's own multiply instructions on the board and plain C++ on a laptop. Three files, `clip_inbox.h`, `remote_flash.h` and `screen_i2c.h`, need libDaisy (the Daisy boards' own library) and compile only for the board. `chord_screen.h` uses libDaisy's fonts |
 | [`chordformer/`](chordformer/) | The main program. It uses SDRAM |
 | [`chordformer_256k/`](chordformer_256k/) | The 256 KB program. It computes in 254 KB of on-chip memory and uses no SDRAM |
 
@@ -17,6 +17,7 @@ or from the laptop over USB (16-bit, 22,050 samples a second)
   chordformer.h  spectrogram -> 100 scores for each frame read
   decoder.h      scores      -> one of 301 chords for each frame read
 the chords are printed over USB as: chord <start> <end> <name>
+live, the chord sounding now also goes onto the Pod's two lights and its screen, if it has one
 ```
 
 A *frame* is one column of the spectrogram, every 23 ms. Every TinyChord model reads every 4th frame; ChordFormer as released reads every frame.
