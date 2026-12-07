@@ -20,7 +20,13 @@ const size_t kLowFirstFft  = 49, kLowLastFft = 110;  // and the ones the other b
 
 // The tables below are read for every frame. A const table stays in the board's QSPI flash,
 // which is slow to read, so the firmware asks for them to be kept in RAM (TABLES_IN_RAM in its Makefile).
-#ifdef TABLES_IN_RAM
+// With TABLES_IN_RAM the compiler still leaves the tables nothing writes to, and that are only indexed,
+// in the flash: kCos, kSin, kLowFilters and kHighFilters, 6,400 bytes. TABLES_ALL_IN_RAM puts every
+// table in RAM on the board, which made firmware/chordformer's front end about 20% faster. The 256 KB
+// program has no room for it.
+#if defined(TABLES_ALL_IN_RAM) && defined(__arm__)
+#define TABLE __attribute__((section(".data"))) static
+#elif defined(TABLES_IN_RAM) || defined(TABLES_ALL_IN_RAM)
 #define TABLE static
 #else
 #define TABLE static const

@@ -24,9 +24,11 @@ C_DEFS += -DDATA_ADDRESS=$(DATA_ADDRESS)
 C_DEFS += -ffp-contract=off
 
 # The audio front end's tables (common/frontend_tables.h) are read for every frame.
-# Left const they would stay in the QSPI flash, which is slow to read. This has five of
-# the nine copied to RAM at startup. The compiler leaves the other four (6,400 bytes) in flash.
+# Left const they would stay in the QSPI flash, which is slow to read. TABLES_IN_RAM alone
+# has five of the nine copied to RAM at startup; TABLES_ALL_IN_RAM moves the other four
+# (6,400 bytes) too, which the compiler would leave in flash (common/frontend_tables.h).
 C_DEFS += -DTABLES_IN_RAM
+C_DEFS += -DTABLES_ALL_IN_RAM
 
 # Live chords call a window silent when its loudest value in the front end is below this
 # (kLiveQuiet in chordformer.cpp says why). With nothing plugged in, the hum's loudest value
@@ -49,7 +51,7 @@ include $(SYSTEM_FILES_DIR)/Makefile
 .DEFAULT_GOAL := all
 
 # Sends the data file to the board, unless these same bytes were the last ones sent:
-# build/data.flashed remembers their checksum, and is removed before a send so that one cut short
+# build/data.flashed remembers cksum's output for them, and is removed before a send so that one cut short
 # is sent again. tools/flash.sh runs this just before it flashes the program.
 # tools/board/dfu_send.py does the sending, and says why it is not dfu-util.
 program-data: | $(BUILD_DIR)

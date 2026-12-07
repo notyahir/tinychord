@@ -2,7 +2,7 @@
 
   $PY -I tools/make_models/export_frontend.py        from the repo root (librosa 0.9.2 is what the thesis repo uses)
 
-The front end (firmware/common/frontend.h) turns audio into ChordFormer's input features the way librosa's
+The front end (firmware/common/frontend.h) turns audio into ChordFormer's spectrogram the way librosa's
 hybrid_cqt does it for the thesis repo: 288 bins, 36 to the octave, from F#0, one frame every 512 samples of
 22,050 Hz audio. librosa computes those bins in two ways, and this tool takes the numbers for both from
 librosa itself:
@@ -156,7 +156,13 @@ const size_t kLowFirstFft  = {min(first for first, _, _ in low_runs)}, kLowLastF
 
 // The tables below are read for every frame. A const table stays in the board's QSPI flash,
 // which is slow to read, so the firmware asks for them to be kept in RAM (TABLES_IN_RAM in its Makefile).
-#ifdef TABLES_IN_RAM
+// With TABLES_IN_RAM the compiler still leaves the tables nothing writes to, and that are only indexed,
+// in the flash: kCos, kSin, kLowFilters and kHighFilters, 6,400 bytes. TABLES_ALL_IN_RAM puts every
+// table in RAM on the board, which made firmware/chordformer's front end about 20% faster. The 256 KB
+// program has no room for it.
+#if defined(TABLES_ALL_IN_RAM) && defined(__arm__)
+#define TABLE __attribute__((section(".data"))) static
+#elif defined(TABLES_IN_RAM) || defined(TABLES_ALL_IN_RAM)
 #define TABLE static
 #else
 #define TABLE static const

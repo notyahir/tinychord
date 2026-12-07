@@ -1,6 +1,6 @@
 # firmware/chordformer
 
-The main program for the Daisy Pod, in one file: `chordformer.cpp`. It uses the memory beside the chip (SDRAM), where the model and most buffers of a clip live. Attention's scratch memory (`fast`) and the front end's own buffers stay on the chip, which is faster.
+The main program for the Daisy Pod, in one file: `chordformer.cpp`. It uses SDRAM, where the model and most buffers of a clip live. Attention's scratch memory (`fast`) and the front end's own buffers stay in on-chip memory, which is faster.
 
 ## What it does
 
@@ -31,7 +31,7 @@ Running a clip prints the time each stage took, the *fingerprints* and the chord
 
 ## Limits
 
-3,456 frames read at once (80 seconds if every frame is read, 320 seconds if one in four is), 1,024 attention keys, and models up to 7 MB. They are at the top of `chordformer.cpp`, next to the arrays. A *key* is what each frame is compared with in attention, and the *pool* is how many neighbouring frames share one key. With every frame read, 80 seconds needs a pool of at least 4 to fit in 1,024 keys.
+3,456 frames read at once (80 seconds if every frame is read, 320 seconds if every 4th is), 1,024 attention keys, and models up to 7 MB. They are at the top of `chordformer.cpp`, next to the arrays. A *key* is what each frame read is compared with in attention, and the *pool* is how many frames read share one key (the board uses 4). With every frame read, 80 seconds needs a pool of at least 4 to fit in 1,024 keys.
 
 ## The Makefile
 
@@ -42,7 +42,7 @@ Running a clip prints the time each stage took, the *fingerprints* and the chord
 | `DATA` | Which `data.bin` to send. The default is `models/full/data.bin`. Set it when you flash: `DATA=$PWD/models/distilled_every4/data.bin tools/flash.sh chordformer` |
 | `DATA_ADDRESS = 0x90100000` | Where the model sits in flash. It is kept apart from the program, so changing code does not resend the model |
 | `-ffp-contract=off` | Stops the compiler merging a multiply and an add into one step. Without it the board and the laptop give different numbers |
-| `-DTABLES_IN_RAM` | Asks for the spectrogram's nine tables to be copied to the chip's memory, which is faster than flash. Five are (38,492 bytes). The compiler leaves the other four in flash (6,400 bytes: `kCos`, `kSin`, `kLowFilters`, `kHighFilters`) |
+| `-DTABLES_IN_RAM`, `-DTABLES_ALL_IN_RAM` | Copy the front end's nine tables to on-chip memory, which is faster than flash. With the first alone, the compiler leaves four of them in flash (6,400 bytes: `kCos`, `kSin`, `kLowFilters`, `kHighFilters`); the second puts those in RAM too |
 | `LIVE_QUIET` | Default `0.02f`. A live window whose largest value in the front end's spectrogram is below this is called silence, and the network does not run on it |
 | `LIBDAISY_DIR` | Where libDaisy is. Set it if it is not in `~/Desktop/DaisyExamples/libDaisy` |
 | `program-data` | Sends `DATA` to the board, unless these bytes were the last ones sent. `tools/flash.sh` runs it |
