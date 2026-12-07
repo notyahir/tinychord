@@ -222,16 +222,16 @@ The chord recognizer is in `firmware/common/`. It is compiled twice, for the boa
 | [`tools/score/`](tools/score/) | Measures accuracy on a dataset | `evaluate.py` |
 | [`tools/app/`](tools/app/) | The app that `./chords` opens | `server.py` |
 | [`eval/results/`](eval/results/) | The results files behind the scores and the timings | `frontier.csv`, `models_scored.csv` |
-| [`models/`](models/) | Model files, which are not in git | `README.md` |
+| [`models/`](models/) | Model files. Four are in git | `README.md` |
 | [`docs/`](docs/) | Documents, and [how to set up](docs/setup.md) | [Read more](#read-more) |
 
-`tools/flash.sh` puts a program and a model on the board, and `tools/README.md` lists every file in `tools/`. `chords` is the command that opens the app. Each folder in `firmware/` and `tools/` has a README that says what its files do. Model files are not in the repository, because ChordFormer's weights came without permission to pass them on. [`models/README.md`](models/README.md) lists them and how to read their names.
+`tools/flash.sh` puts a program and a model on the board, and `tools/README.md` lists every file in `tools/`. `chords` is the command that opens the app. Each folder in `firmware/` and `tools/` has a README that says what its files do. Four model files are in the repository: TinyChord-6.4MB, TinyChord-0.68MB, TinyChord-0.17MB and the model of TinyChord-256KB-5s. ChordFormer's own weights are not, because they came without permission to pass them on. [`models/README.md`](models/README.md) lists every model and how to read its name.
 
 ![The same code is compiled for the board and the laptop, and both read one model file](docs/figures/repo_map.svg)
 
 ## Run it
 
-You need Python 3.11, a C++ compiler, and the model files. It has only been run on a Mac. [docs/setup.md](docs/setup.md) explains installing, flashing the board, and scoring a dataset.
+You need Python 3.11 with the packages of `requirements.txt`, ffmpeg and a C++ compiler. Four models come with the repository. It has only been run on a Mac. [docs/setup.md](docs/setup.md) explains installing, flashing the board, and scoring a dataset.
 
 ```
 ./chords                  open the app in a browser

@@ -1,16 +1,16 @@
 # models
 
-One folder for each model, and one file in it that the board reads: `data.bin`. Model files are not in git, because they contain ChordFormer's weights, which came without permission to pass them on. Ask the authors for them, or make them with `tools/make_models/` if you have ChordFormer's released weights.
+One folder for each model, and one file in it that the board reads: `data.bin`. Four model files are in git, so that a clone runs and can flash both programs: TinyChord-6.4MB, TinyChord-0.68MB, TinyChord-0.17MB and the model of TinyChord-256KB-5s. The others are made with `tools/make_models/`, which needs ChordFormer's released weights. `full` is ChordFormer's own weights. They came without permission to pass them on, so that file is not in git.
 
-| Folder | Name in the README | Weights | Whole file |
-|---|---|---|---|
-| `distilled_every4` | TinyChord-6.4MB | 6.38 MB | 6.54 MB |
-| `distilled_rank32_mrank32_every4_4bit_packed_half` | TinyChord-0.68MB | 0.68 MB | 0.84 MB |
-| `distilled_prune_75_conv25_heads50_rank32_mrank32_every4_4bit_packed_half` | 0.39 MB | 0.39 MB | 0.55 MB |
-| `distilled_prune_93.75_conv75_heads75_rank32_mrank32_every4_4bit_packed_half` | 0.25 MB | 0.25 MB | 0.41 MB |
-| `distilled_prune_93.75_conv75_heads75_rank24_mrank24_every4_3bit_cut9_packed_half` | TinyChord-0.17MB | 0.17 MB | 0.34 MB |
-| `distilled_prune_93.75_conv75_heads75_rank24_mrank24_every4_3bit_cut9_packed` | the model of TinyChord-256KB-5s, floats in 32 bits | 0.23 MB | 0.39 MB |
-| `full` | ChordFormer as released (the first released copy), 8-bit weights | 6.38 MB | 7.00 MB |
+| Folder | Name in the README | Weights | Whole file | In git |
+|---|---|---|---|---|
+| `distilled_every4` | TinyChord-6.4MB | 6.38 MB | 6.54 MB | yes |
+| `distilled_rank32_mrank32_every4_4bit_packed_half` | TinyChord-0.68MB | 0.68 MB | 0.84 MB | yes |
+| `distilled_prune_75_conv25_heads50_rank32_mrank32_every4_4bit_packed_half` | 0.39 MB | 0.39 MB | 0.55 MB | no |
+| `distilled_prune_93.75_conv75_heads75_rank32_mrank32_every4_4bit_packed_half` | 0.25 MB | 0.25 MB | 0.41 MB | no |
+| `distilled_prune_93.75_conv75_heads75_rank24_mrank24_every4_3bit_cut9_packed_half` | TinyChord-0.17MB | 0.17 MB | 0.34 MB | yes |
+| `distilled_prune_93.75_conv75_heads75_rank24_mrank24_every4_3bit_cut9_packed` | the model of TinyChord-256KB-5s, floats in 32 bits | 0.23 MB | 0.39 MB | yes |
+| `full` | ChordFormer as released (the first released copy), 8-bit weights | 6.38 MB | 7.00 MB | no |
 
 A whole file is larger than the weights because it also holds the 301 chords and a test clip that the board checks itself against.
 

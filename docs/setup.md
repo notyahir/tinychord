@@ -13,7 +13,7 @@ Everything here was done on one Mac. Nobody has tried it on another computer.
 
    The app does not need `torch` (the last package, and the largest), so you can delete its line for that. Set `TINYCHORD_PYTHON=~/tinychord-env/bin/python`, so that `./chords` uses this environment. Without it, `./chords` looks for a folder next to this repository that only its authors have, and then for `python3`.
 2. Install **ffmpeg** (for a laptop's sound input) and a **C++ compiler**. On a Mac, `xcode-select --install` gives the compiler. The first run compiles the board's code for the laptop.
-3. Put the **model files** in `models/`, one folder for each model with a `data.bin` in it, for example `models/distilled_every4/data.bin`. There are seven, 19 MB in all. They hold ChordFormer's weights, which came without permission to pass them on, so they are not in git and we cannot post them.
+3. Four **model files** come with the repository: TinyChord-6.4MB, which `./chords` uses unless `--model` names another, TinyChord-0.68MB, TinyChord-0.17MB and the model the 256 KB program is made for. Each is a `data.bin` in its own folder of `models/`, for example `models/distilled_every4/data.bin`. [`models/README.md`](../models/README.md) lists all seven and how to make the other three. One of the three is ChordFormer as released. Its weights came without permission to pass them on, so we cannot post it.
 4. Run `./chords`. With `--terminal` in front of any of its arguments it prints in the terminal and opens no page: `./chords --terminal song.wav`, `./chords --terminal --live`.
 
 ## To flash the board

@@ -1,10 +1,14 @@
 # Left out of git because they are large or can be made again with the tools:
-# the downloaded dataset and labels made from it, model files, measurements kept
-# for reuse, chord files and recordings from runs, and builds.
+# the downloaded dataset and labels made from it, measurements kept for reuse,
+# chord files and recordings from runs, and builds.
 data/
 labels/
-models/*
-!models/README.md
+# Model files: four are in git so that a clone runs and can flash both programs. models/README.md lists all of them.
+models/*/*
+!models/distilled_every4/data.bin
+!models/distilled_rank32_mrank32_every4_4bit_packed_half/data.bin
+!models/distilled_prune_93.75_conv75_heads75_rank24_mrank24_every4_3bit_cut9_packed_half/data.bin
+!models/distilled_prune_93.75_conv75_heads75_rank24_mrank24_every4_3bit_cut9_packed/data.bin
 eval/cache/
 eval/predictions/
 eval/board_check/

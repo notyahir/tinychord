@@ -69,7 +69,7 @@ from score.evaluate import ALL_BINS, HOP, REPO, SAMPLE_RATE, board_audio, build_
 
 HERE = Path(__file__).absolute().parent / "page"
 OWN = REPO / "eval/own"
-STREAM_MODEL = REPO / "models/stream_0.17_8bit/data.bin"  # what the streaming program is sent after a reset (a local copy; models/ is not in git)
+STREAM_MODEL = REPO / "models/stream_0.17_8bit/data.bin"  # what the streaming program is sent after a reset (a local copy: this model is not in git)
 STREAM_PROGRAM = WORK / "firmware/stream_live"  # the streaming program, flashed by put_streaming
 STREAM_LAPTOP = WORK / "stream/cpp/stream_laptop.cpp"  # its live chain, built for the laptop by built_stream
 STREAM_KEYS, STREAM_COST = 54, 15.0  # as the streaming program is built (its Makefile), so that the laptop names the chords the board would
