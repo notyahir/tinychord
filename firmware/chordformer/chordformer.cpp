@@ -1,5 +1,11 @@
+// The main program for the Daisy Pod. It checks itself against PyTorch once, then runs every clip the laptop sends,
+// as a spectrogram or as sound, records one from the audio input when asked, or names live chords window after
+// window, with the chord sounding now on the Pod's two lights and its screen. With no computer on the USB socket it
+// starts live chords by itself. In live chords the Pod's two knobs set the decoder. README.md beside this file says
+// what each message does; main() is at the end.
 #include "daisy_seed.h"
 #include "usbd_def.h"
+#include "usbd_cdc_if.h"
 #include "../common/remote_flash.h"
 #include "../common/clip_inbox.h"
 #include "../common/chordformer.h"
@@ -9,6 +15,7 @@
 #include "../common/compare.h"
 #include "../common/layer_bench.h"
 #include "../common/chord_lights.h"
+#include "../common/chord_knobs.h"
 #include "../common/screen_i2c.h"
 
 using namespace daisy;
@@ -24,7 +31,19 @@ const size_t kModelRoom       = 7 * 1024 * 1024;
 const size_t kBackChords      = kMaxChords;
 const float  kFramesPerSecond = 22050.0f / 512.0f;
 
-DaisySeed hw;
+// The board, with one change: nothing is printed while it names chords by itself (`silent`).
+// A printed line waits until a program on the laptop takes it, and with none there the
+// program would stand still.
+bool silent = false;
+struct Board : DaisySeed
+{
+    template <typename... VA>
+    static void PrintLine(const char *format, VA... va)
+    {
+        if(!silent) DaisySeed::PrintLine(format, va...);
+    }
+};
+Board hw;
 Model     model;
 Frontend  frontend;
 Resampler resampler;
@@ -79,6 +98,7 @@ const float           kLiveQuiet     = LIVE_QUIET;
 const size_t          kOwnWindow     = 215;     // frames: 5 s
 const size_t          kOwnPool       = 4;
 const uint32_t        kUsbPatience   = 3000;    // ms a computer gets to set the USB port up
+const uint32_t        kAlonePatience = 5000;    // ms with no program on the laptop before the board names chords by itself
 float DSY_SDRAM_BSS   live_heard[kLiveHeardRoom];
 int16_t DSY_SDRAM_BSS live_ring[kLiveRoom];
 volatile uint32_t     live_in;      // samples the codec has delivered
@@ -128,9 +148,46 @@ struct LaptopLog : Logger<LOGGER_INTERNAL>
     static void WaitForReader() { pc_sync_ = LOGGER_SYNC_IN; }
 };
 
+// Whether a program on the laptop has the board's port open. A computer raises the port's
+// DTR line when a program opens it and drops it when the program closes it, and tells the
+// board each time. libDaisy ignores that message, so this takes it first and passes it on.
+// `reader_seen`: one has had it open since the program started.
+volatile bool reader_there = false, reader_seen = false;
+int8_t (*plain_control)(uint8_t, uint8_t *, uint16_t);
+int8_t WatchControl(uint8_t command, uint8_t *bytes, uint16_t length)
+{
+    if(command == CDC_SET_CONTROL_LINE_STATE)
+    {
+        reader_there = ((USBD_SetupReqTypedef *)bytes)->wValue & 1; // bit 0 is DTR
+        if(reader_there) reader_seen = true;
+    }
+    return plain_control(command, bytes, length);
+}
+void WatchForReader()
+{
+    plain_control                  = USBD_Interface_fops_FS.Control;
+    USBD_Interface_fops_FS.Control = WatchControl;
+}
+
+// Whether the laptop is there for the board: a program has the port open, or a message has
+// come from one.
+bool LaptopAsks()
+{
+    return reader_there || inbox.ready;
+}
+
+// Waits up to `patience_ms` for that.
+bool LaptopWithin(uint32_t patience_ms)
+{
+    for(uint32_t start = System::GetNow(); System::GetNow() - start < patience_ms; System::Delay(10))
+        if(LaptopAsks()) return true;
+    return false;
+}
+
 // Prints a message forever. Used when the program cannot go on.
 void GiveUp(const char *message)
 {
+    silent = false;
     ShowState("Stopped", "see the laptop");
     while(1)
     {
@@ -403,8 +460,11 @@ void RunNetwork(const float *features, size_t stride, size_t frames, size_t pool
 // the runs in `summed`. Before the chords it prints fingerprints of the numbers at
 // each stage: after each block and the scores (of the last run), the
 // log-probabilities and the chords. The laptop build prints the same line, and
-// the two must match.
-void DecodeAndPrint(const ChordTable &table, size_t frames, size_t step, size_t clip_frames, size_t shifts)
+// the two must match. change_penalty and seventh_bonus are the decoder's two settings
+// (decoder.h): every clip is decoded with the values given here, and only live chords
+// the board started by itself pass others, from the Pod's knobs.
+void DecodeAndPrint(const ChordTable &table, size_t frames, size_t step, size_t clip_frames, size_t shifts, float change_penalty = kChangePenalty,
+                    float seventh_bonus = 0.0f)
 {
     uint32_t scores_print = Fingerprint(scores, frames * kScores * sizeof(float));
     uint32_t start        = System::GetNow();
@@ -413,7 +473,7 @@ void DecodeAndPrint(const ChordTable &table, size_t frames, size_t step, size_t 
         MeanToLogProbabilities(summed, frames, shifts);
     else
         ToLogProbabilities(scores, frames, table.head_sizes);
-    DecodeChords(table, read, frames, back, picks, kChangePenalty / step);
+    DecodeChords(table, read, frames, back, picks, change_penalty / step, seventh_bonus);
     hw.PrintLine("decoder ran in %d ms", (int)(System::GetNow() - start));
     hw.PrintLine("prints %08x %08x %08x %08x %08x %08x %08x", (unsigned)block_prints[0], (unsigned)block_prints[1], (unsigned)block_prints[2],
                  (unsigned)block_prints[3], (unsigned)scores_print, (unsigned)Fingerprint(read, frames * kScores * sizeof(float)),
@@ -504,6 +564,20 @@ void TakeHeard()
     }
 }
 
+// The Pod's two knobs (firmware/common/chord_knobs.h): knob 1 on D21, knob 2 on D15. They are
+// read only while live chords run, and are stopped again after: a clip's time is not theirs.
+// The converter is set up every time it is started. Stopping it clears the setting that
+// passes its readings on to memory, and only the set-up writes that setting: started again
+// without it, the converter runs and the readings stay what they were at the stop.
+const Pin kKnobPins[2] = {seed::D21, seed::D15};
+void StartKnobs()
+{
+    AdcChannelConfig channels[2];
+    for(size_t i = 0; i < 2; i++) channels[i].InitSingle(kKnobPins[i]);
+    hw.adc.Init(channels, 2);
+    hw.adc.Start();
+}
+
 // Live chords: listens without a stop, with the LED on, until the laptop says stop.
 // Again and again it takes the last `window` frames of sound (fewer at the start),
 // runs them as one clip through the front end, the network and the decoder, and
@@ -513,7 +587,13 @@ void TakeHeard()
 // missed; the windows overlap. The board works while it listens here, which RecordClip
 // avoids: a silent input is noisier for it (see RecordClip). The last window's sound
 // stays in sent_audio, so the laptop can ask for it and check the answer.
-void RunLive(const ChordTable &table, size_t step, size_t window, size_t pool, bool whole, size_t shifts, size_t keep_step, bool exact)
+// With `knobs`, each window is decoded with what the Pod's two knobs say (StartKnobs). A line
+// "knobs change <n> seventh <n>" says their positions for every window, also a quiet one,
+// and the screen's bottom line shows them while either is off the middle. Without, and with
+// both knobs in the middle, a window is decoded as every clip is.
+// With `alone` the board runs this by itself: it also ends, after the window it is on, when
+// a program on the laptop opens the port or sends a message.
+void RunLive(const ChordTable &table, size_t step, size_t window, size_t pool, bool whole, size_t shifts, size_t keep_step, bool exact, bool knobs = false, bool alone = false)
 {
     StartResampler(resampler);
     live_in = live_out = live_count = 0;
@@ -521,13 +601,18 @@ void RunLive(const ChordTable &table, size_t step, size_t window, size_t pool, b
     heard_first_block  = true;
     light_ms           = 0;
     LightsOff();
-    char windows[kScreenText]; // the screen's bottom line: "5 s window"
+    char windows[kScreenText], turned[kScreenText]; // the screen's bottom line: "5 s window", or the knobs' positions
+    int  change = 0, seventh = 0;                    // the knobs' positions: 0 is the middle
     WriteWindow(window / kFramesPerSecond, windows);
     ShowState("Listening", windows);
     hw.SetLed(true);
     hw.StartAudio(HearLive);
     hw.PrintLine("live started: windows of up to %d frames", (int)window);
-    while(!inbox.stop)
+    if(knobs)
+        StartKnobs();
+    else
+        hw.PrintLine("knobs not read: no screen found");
+    while(!inbox.stop && !(alone && LaptopAsks()))
     {
         TakeHeard();
         size_t frames = live_count / kHop < window ? live_count / kHop : window;
@@ -545,6 +630,12 @@ void RunLive(const ChordTable &table, size_t step, size_t window, size_t pool, b
         size_t kept  = FramesKept(frames, keep_step);
         hw.PrintLine("clip %d frames, pool %d, features %08x", (int)frames, (int)pool, (unsigned)Fingerprint(sent_features, kept * kCqtBins * sizeof(float)));
         hw.PrintLine("live peak " FLT_FMT(4), FLT_VAR(4, frontend.peak));
+        if(knobs)
+        {
+            change  = KnobPosition(hw.adc.GetFloat(0), change);
+            seventh = KnobPosition(hw.adc.GetFloat(1), seventh);
+            hw.PrintLine("knobs change %+d seventh %+d", change, seventh);
+        }
         if(frontend.peak < kLiveQuiet)
         {
             hw.PrintLine("live quiet: below " FLT_FMT(4), FLT_VAR(4, kLiveQuiet));
@@ -556,17 +647,32 @@ void RunLive(const ChordTable &table, size_t step, size_t window, size_t pool, b
         {
             size_t read = keep_step > 1 ? kept : KeepEveryNth(sent_features, frames, step);
             RunNetwork(sent_features + (int)kFirstBin, kCqtBins, read, pool, whole, shifts, table.head_sizes, frames / kFramesPerSecond);
-            DecodeAndPrint(table, read, step, frames, shifts);
+            DecodeAndPrint(table, read, step, frames, shifts, PenaltyAt(change), BonusAt(seventh));
             lights = LightsOf(table.chords[picks[read - 1]]); // the chord sounding now: light 1 its root, light 2 its triad and seventh
-            ShowChord(table.chords[picks[read - 1]], windows); // and its name on the screen
+            WriteKnobs(change, seventh, turned);
+            ShowChord(table.chords[picks[read - 1]], change || seventh ? turned : windows); // and its name on the screen
         }
         hw.PrintLine("live window took %d ms", (int)(System::GetNow() - began));
         hw.PrintLine("clip done");
     }
     hw.StopAudio();
+    if(knobs) hw.adc.Stop();
     hw.SetLed(false);
     LightsOff();
     hw.PrintLine("live stopped after %u samples", (unsigned)live_count);
+}
+
+// Live chords by itself, in windows of 5 s, until the laptop is there for the board. From
+// then on the board serves it, and every printed line waits for it again. A stop that ended
+// this is answered by the loop in main.
+void RunAlone(const ChordTable &table, size_t step)
+{
+    silent = true;
+    RunLive(table, step, kOwnWindow, kOwnPool, true, 1, step, false, screen_wire.there, true);
+    silent = false;
+    LaptopLog::WaitForReader();
+    ShowState("Ready", "");
+    inbox.live = false;
 }
 
 // Runs the test clip stored next to the model and compares the scores and the chords with
@@ -607,7 +713,7 @@ void CheckAgainstPyTorch(const uint8_t *clip_bytes, const ChordTable &table, siz
 // the laptop sends, as features or as audio, or records one from the audio input
 // when the laptop asks, and prints its chords. Asked for live chords, it listens
 // without a stop and names the chords of window after window (RunLive).
-// tools/board/board_check.py sends clips, tools/board/listen.py asks for recordings, and
+// tools/board/board_check.py and the app send clips, tools/board/listen.py asks for recordings, and
 // tools/board/cable_check.py also asks for the recorded audio back.
 int main(void)
 {
@@ -623,16 +729,22 @@ int main(void)
     uint32_t screen_start = System::GetNow();
     ShowState("Starting", "");
     uint32_t screen_ms = System::GetNow() - screen_start;
-    // With a computer on the USB socket the program waits here until a program on the laptop
-    // opens the port, so the laptop misses no line. With none (a charger, a battery) it goes on
-    // by itself: what it prints is lost, and after the built-in check it names live chords.
+    // With a computer on the USB socket the program waits here, 5 s at most, for a program on
+    // the laptop to open the port. If one does, every line waits for it, so the laptop misses
+    // none. If none does, or there is no computer (a charger, a battery), the board goes on by
+    // itself: it prints nothing, and after the built-in check it names live chords.
+    WatchForReader();
     hw.StartLog(false);
     bool laptop = ComputerOnUsb(kUsbPatience);
     if(laptop)
     {
         ShowState("Waiting", "for the laptop");
-        LaptopLog::WaitForReader();
+        laptop = LaptopWithin(kAlonePatience);
     }
+    if(laptop)
+        LaptopLog::WaitForReader();
+    else
+        silent = true;
     if(screen_wire.there)
         hw.PrintLine("screen found: its first picture, all %d pages, took %d ms", (int)kScreenPages, (int)screen_ms);
     else
@@ -668,24 +780,32 @@ int main(void)
     ShowState("Ready", "");
 
     // With no laptop to ask for anything, the board listens to its line input and names live
-    // chords on its lights and its screen. A laptop that turns up later can end that with a
-    // stop, and is then served as usual.
-    if(!laptop)
-    {
-        RunLive(table, data.step, kOwnWindow, kOwnPool, true, 1, data.step, false);
-        ShowState("Ready", "");
-        hw.PrintLine("clip done");
-        inbox.live = inbox.stop = inbox.ready = false;
-    }
+    // chords on its lights and its screen. A program on the laptop that opens the port later
+    // ends that, and is then served as usual. In live chords, by itself or when the laptop asks,
+    // the Pod's two knobs set how readily the chord changes and how readily a seventh is named.
+    // They count only where the screen is there to show their positions: a board with no Pod
+    // has nothing on those two pins and would read noise.
+    if(!laptop) RunAlone(table, data.step);
 
     // Step 3: run each clip the laptop sends. A clip that comes as audio, or is
     // recorded here, goes through the front end first. The spectrogram's fingerprint
     // lets the laptop see that it arrived unchanged, or that the front end
     // computed what the laptop's did.
+    // When the laptop's program has closed the port, and none has opened it for 5 s, the
+    // board names live chords by itself again. That needs the port to have been seen open: a
+    // computer that does not say when a program opens it is served for good.
+    uint32_t last_asked = System::GetNow();
     while(1)
     {
         System::Delay(1);
         if(DropStalledClip()) hw.PrintLine("clip dropped: its bytes stopped arriving");
+        if(LaptopAsks())
+            last_asked = System::GetNow();
+        else if(reader_seen && System::GetNow() - last_asked > kAlonePatience)
+        {
+            RunAlone(table, data.step);
+            last_asked = System::GetNow();
+        }
         if(!inbox.ready) continue;
         if(inbox.send_back)
         {
@@ -722,7 +842,7 @@ int main(void)
                 hw.PrintLine("clip refused: a live window has at most %d frames", (int)(kLiveRoom / kHop - 1));
             else
             {
-                RunLive(table, data.step, frames, pool, whole, shifts, live_step, live_step > 1 && !inbox.compute_read);
+                RunLive(table, data.step, frames, pool, whole, shifts, live_step, live_step > 1 && !inbox.compute_read, screen_wire.there);
                 ShowState("Ready", "");
             }
             hw.PrintLine("clip done");
