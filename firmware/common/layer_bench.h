@@ -30,7 +30,7 @@ inline Linear CutOf(const Linear &layer)
 {
     size_t row_bytes = RowBytes(layer, layer.cols);
     Linear cut       = layer;
-    if(row_bytes == 0 || layer.rank) return cut; // a low-rank pair is timed whole
+    if(row_bytes == 0 || layer.rank) return cut; // a low-rank pair is left whole (the main program skips it)
     cut.rows = kBenchBytes / row_bytes < layer.rows ? kBenchBytes / row_bytes : layer.rows;
     return cut;
 }

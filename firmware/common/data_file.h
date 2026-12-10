@@ -10,7 +10,7 @@
 // from the program, so that changing the code does not mean re-sending 7 MB.
 //
 // A file that starts with "TCD2" also says how many frames apart the frames are
-// that its model reads: a model made by tools/make_models/prune.py --every 4 reads every
+// that its model reads: a model made by tools/make_models/distill.py or prune.py with --every 4 reads every
 // 4th frame of the spectrogram. A "TCD1" file's model reads every frame.
 
 struct DataFile

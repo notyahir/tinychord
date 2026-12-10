@@ -26,11 +26,12 @@
 // The other messages carry nothing more, except that live carries a frame count and a pool:
 //   "tinychord:heard"   send back the audio of the last clip that came as audio or was recorded
 //   "tinychord:memory"  how far each buffer and the stack reached since the last such message
-//   "tinychord:bench"   one layer's multiply timed with its weights in each kind of memory
+//   "tinychord:bench"   seven layers' multiplies timed with their weights in each kind of memory
 //   "tinychord:live"    listen without stopping and, again and again, name the chords of the last
 //                       so many frames of sound (the window). Only in a program that sets takes_live
 //   "tinychord:stop"    end that
-// tools/board/board_check.py, tools/board/listen.py, tools/board/cable_check.py and tools/app/chords_live.py are the senders.
+// The senders are the tools of tools/board/ (board_check.py, listen.py, cable_check.py, layer_bench.py) and the app
+// (tools/app/server.py, chords_of.py, chords_live.py).
 
 const char     kClipCommand[]  = "tinychord:clip";
 const char     kAudioCommand[] = "tinychord:audio";

@@ -22,7 +22,7 @@ using namespace daisy;
 // attention, for a model that reads every 4th frame or fewer at a pool of 4. The model is
 // read in place from the QSPI flash.
 //
-// Strict: nothing is kept in the SDRAM. The front end takes the clip's sound as it arrives, from the codec through
+// Nothing is kept in the SDRAM. The front end takes the clip's sound as it arrives, from the codec through
 // the small ring, or from the laptop in pieces the program asks for ("need N samples", which tools/board/board_check.py
 // answers). No sound is stored. heard, the codec's ring, holds the laptop's pieces while no recording runs.
 #ifndef TINY_STEP
@@ -312,14 +312,14 @@ int main(void)
 
     // Step 1: find data.bin in the flash and read the model in place
     DataFile data;
-    if(!OpenData(kDataInFlash, &data)) GiveUp("no data file is in the flash. Delete build/data.flashed and run tools/flash.sh again");
+    if(!OpenData(kDataInFlash, &data)) GiveUp("no data file in the flash. Delete firmware/chordformer/build/data.flashed, then tools/flash.sh chordformer_256k");
     size_t model_bytes = data.model_bytes;
     if(!LoadModel(data.model, &model)) GiveUp("the model is not the shape this code expects, or stores its floats in 16 bits, which this build has no room to widen");
     ChordTable table = LoadChords(data.chords);
     if(table.count > kBackChords) GiveUp("there are more chords than this program has room for");
     if(data.step < TINY_STEP) GiveUp("this build holds the frames of a model whose frame step is " TINY_TEXT(TINY_STEP) " or more");
     hw.PrintLine("clock %d Hz  model %d bytes read in place from the QSPI flash", (int)System::GetSysClkFreq(), (int)model_bytes);
-    hw.PrintLine("256 KB strict build: clips of up to %d s, no sound kept, the front end writing into the network's stream, scratch %d floats", (int)SMALL_RAM_SECONDS,
+    hw.PrintLine("256 KB program: clips of up to %d s, no sound kept, the front end writing into the network's stream, scratch %d floats", (int)SMALL_RAM_SECONDS,
                  (int)TINY_ARENA_FLOATS);
     if(data.step > 1) hw.PrintLine("the model reads every %d-th frame", (int)data.step);
     hw.PrintLine("test clip skipped: this build takes clips as audio only");
@@ -335,7 +335,7 @@ int main(void)
         {
             // Stop ends live chords, which this build does not have. Without this the loop would take the
             // message for a clip and run the last one again.
-            hw.PrintLine("stop: live chords are not in the 256 KB build");
+            hw.PrintLine("stop: live chords are not in the 256 KB program");
             hw.PrintLine("clip done");
             inbox.stop = inbox.ready = false;
             continue;
@@ -343,7 +343,7 @@ int main(void)
         if(inbox.send_back)
         {
             hw.PrintLine("heard 0 samples");
-            hw.PrintLine("the strict build keeps no sound");
+            hw.PrintLine("the 256 KB program keeps no sound");
             hw.PrintLine("clip done");
             inbox.send_back = inbox.stop = inbox.ready = false;
             continue;
@@ -351,7 +351,7 @@ int main(void)
         if(inbox.memory || inbox.bench)
         {
             if(inbox.memory) ReportMemory(model_bytes);
-            if(inbox.bench) hw.PrintLine("bench: not in the 256 KB build");
+            if(inbox.bench) hw.PrintLine("bench: not in the 256 KB program");
             hw.PrintLine("clip done");
             inbox.memory = inbox.bench = inbox.stop = inbox.ready = false;
             continue;
@@ -372,7 +372,7 @@ int main(void)
         size_t read = FramesKept(frames, step); // the frames the model reads, in the stream
         hw.PrintLine("clip %d frames, pool %d, features in the stream %08x", (int)frames, (int)pool, (unsigned)Fingerprint(stream, read * kWidth * sizeof(float)));
         if(inbox.shifts > 1 || !inbox.whole || inbox.tuned)
-            hw.PrintLine("clip refused: the 256 KB build runs one 16-bit attention run per clip, with no tuning");
+            hw.PrintLine("clip refused: the 256 KB program runs one 16-bit attention run per clip, with no tuning");
         else if(read > kMaxFrames)
             hw.PrintLine("clip refused: the model reads %d of its frames and there is room for %d", (int)read, (int)kMaxFrames);
         else if(Keys(read, pool) > kMaxKeys)

@@ -9,7 +9,7 @@
 
 // The audio front end: turns a clip of audio into the spectrogram, the network's input.
 //
-// It computes what librosa's hybrid_cqt computes in the thesis repo, with the
+// It computes what librosa's hybrid_cqt computes with ChordFormer's settings, with the
 // numbers librosa itself uses (frontend_tables.h): 288 bins, 36 to the octave,
 // one frame every 512 samples of 22,050 Hz audio, in decibels below the loudest
 // value. All 288 are kept. The model reads 252 of them, from bin 18, and can be

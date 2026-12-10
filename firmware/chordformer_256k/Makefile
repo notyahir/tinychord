@@ -10,8 +10,8 @@ CPP_SOURCES = chordformer_256k.cpp
 APP_TYPE = BOOT_QSPI
 
 # The data file goes where firmware/chordformer puts it. The default is the model this build is sized
-# for: the smallest one, with its floats in 32 bits. models/full, the main program's default, reads every
-# frame, and this program refuses it when it starts.
+# for: the model of TinyChord-256KB-5s, which is TinyChord-0.17MB with its floats in 32 bits. A model that
+# reads every frame, or stores its floats in 16 bits, is refused when the program starts.
 DATA ?= ../../models/distilled_prune_93.75_conv75_heads75_rank24_mrank24_every4_3bit_cut9_packed/data.bin
 DATA_ADDRESS = 0x90100000
 C_DEFS += -DDATA_ADDRESS=$(DATA_ADDRESS)
@@ -23,7 +23,7 @@ C_DEFS += -DTABLES_IN_RAM
 SMALL_RAM_SECONDS ?= 5
 C_DEFS += -DSMALL_RAM_SECONDS=$(SMALL_RAM_SECONDS)
 C_DEFS += -DFRONTEND_STREAM
-# The smallest model (93.75 / 75 / 75 removed) needs 8,448 floats on 5 s clips.
+# That model (93.75 / 75 / 75 removed) needs 8,448 floats on 5 s clips.
 TINY_ARENA_FLOATS ?= 8448
 C_DEFS += -DTINY_ARENA_FLOATS=$(TINY_ARENA_FLOATS)
 
@@ -37,6 +37,7 @@ include $(SYSTEM_FILES_DIR)/Makefile
 # (firmware/chordformer's record, since both builds read the same place in the flash).
 FLASHED = ../chordformer/build/data.flashed
 program-data: | $(BUILD_DIR)
+	@[ -f "$(DATA)" ] || { echo "There is no model file at $(DATA). Name one with DATA=, with its full path."; exit 1; }
 	@if [ "$$(cksum < $(DATA))" != "$$(cat $(FLASHED) 2>/dev/null)" ]; then \
 		rm -f $(FLASHED); \
 		../../tools/board/dfu_send.py $(DATA) $(DATA_ADDRESS) && mkdir -p $(dir $(FLASHED)) && cksum < $(DATA) > $(FLASHED); \

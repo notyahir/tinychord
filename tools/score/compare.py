@@ -1,14 +1,13 @@
 """Compare model versions in one results file of tools/score/evaluate.py, recording by recording.
 
-  $PY -I tools/score/compare.py ireal_held clips_80s_pool_4_features_board_attention_16 \
+  $PY -I tools/score/compare.py ireal_held clips_80s_pool_4_features_board_attention_16_decode_clip \
       board_distilled_every4 board_distilled_rank32_mrank32_every4_4bit_packed_half
-  $PY -I tools/score/compare.py guitarset_comp clips_80s_pool_4_features_board_attention_16 \
+  $PY -I tools/score/compare.py guitarset_comp clips_80s_pool_4_features_board_attention_16_decode_clip \
       board_distilled_every4 board_distilled_rank32_mrank32_every4_4bit_packed_half --players 04 05
-  $PY -I tools/score/compare.py ireal_held clips_80s_pool_4_features_board_attention_16 \
-      board_distilled_every4 clips_20s_pool_4_features_board_attention_16:board_distilled_every4
 
-Run from the repo root. The first version named is the baseline. It prints each version's means under the
-thesis's ladder (maj_or_min, true_sevenths) with root and MIREX majmin beside, and its difference from the
+Run from the repo root. It reads the results files in eval/results/ and needs nothing outside the repository.
+The first version named is the baseline. It prints each version's means under the two scores of the README
+(maj_or_min, true_sevenths) with root and MIREX majmin beside, and its difference from the
 baseline taken recording by recording, with the standard error of that difference. A recording a rule cannot
 score is left out of that rule, for both versions. A version can come from another results file of the same
 dataset, written <file>:<version>, to compare settings.

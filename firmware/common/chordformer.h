@@ -7,10 +7,10 @@
 #include "int8_linear.h"
 
 // ChordFormer's network: four Conformer blocks and an output layer.
-// It reads model.bin in exactly the order tools/make_models/export_model.py writes it, and
+// It reads the model part of data.bin in exactly the order tools/make_models/export_model.py writes it, and
 // it compiles for the board and for the laptop.
 //
-// A model can be smaller than the released copy: tools/make_models/prune.py removes
+// A model can be smaller than the released copy: tools/make_models/distill.py and prune.py remove
 // hidden units from feed-forward modules, channels from convolution modules and
 // heads from attention modules. Each module in the file says how many it has, and
 // the sizes below are the most any module can have.
@@ -31,7 +31,7 @@ const size_t kHeadCount = 6;    // the scores split into six groups, each pickin
 // A big matrix stored as whole numbers, with one scale per row and a float bias:
 // 8-bit weights one a byte, 4-bit weights two a byte (packed), or 3-bit weights 32 to
 // three words (three; see ApplyMatrix).
-// With a rank above 0 it is a low-rank pair ("TCR" files, tools/make_models/prune.py
+// With a rank above 0 it is a low-rank pair ("TCR" files, tools/make_models/distill.py
 // --matrix-rank): x first goes through the down matrix (rank x cols) and then
 // through w, which is rows x rank. rows and cols stay the pair's outer sizes.
 struct Linear
@@ -127,7 +127,7 @@ inline float HalfToFloat(uint16_t h)
     return f;
 }
 
-// Walks through model.bin, handing out pointers into it. Nothing is copied, except
+// Walks through the model part of data.bin, handing out pointers into it. Nothing is copied, except
 // that a "TCH" file's 16-bit floats are widened into `arena`.
 struct Reader
 {
@@ -250,7 +250,7 @@ struct Reader
     }
 };
 
-// Points a Model at the weights inside model.bin. Returns false if the file is
+// Points a Model at the weights inside data.bin. Returns false if the file is
 // not a model of the shape this code was written for. A file that starts "TCM4"
 // holds its big matrices as 4-bit weights two to a byte, "TCM3" one weight a byte.
 // "TCL4" and "TCL3" are the same with low-rank feed-forward readouts, "TCR4" and

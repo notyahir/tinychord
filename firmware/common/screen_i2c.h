@@ -8,7 +8,7 @@
 //
 //   screen SCL -> D11    SDA -> D12    VCC -> 3V3 digital    GND -> GND
 //
-// A Pod with no screen runs as before: the screen is looked for once, at the start, and if none
+// A Pod with no screen runs the same without it: the screen is looked for once, at the start, and if none
 // answers the pins are left alone from then on. So is a screen that stops answering.
 //
 // libDaisy has a driver for this screen (dev/oled_ssd130x.h), and the start-up commands below are
