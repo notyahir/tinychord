@@ -1,18 +1,19 @@
 # models
 
-One folder for each model, and one file in it that the board reads: `data.bin`. Four model files are in git, so that a clone runs and can flash both programs: TinyChord-6.4MB, TinyChord-0.68MB, TinyChord-0.17MB and the model of TinyChord-256KB-5s. The others are made with `tools/make_models/`, which needs ChordFormer's released weights. `full` is ChordFormer's own weights. They came without permission to pass them on, so that file is not in git.
+One folder for each model, and one file in it that the board reads: `data.bin`. Five model files are in git, so that a clone runs and can flash all three programs: TinyChord-6.4MB, TinyChord-0.68MB, TinyChord-0.17MB, the model of TinyChord-256KB-5s, and the streaming model, TinyChord-0.38MB-stream. The others are made with `tools/make_models/`, which needs ChordFormer's released weights. `full` is ChordFormer's own weights. They came without permission to pass them on, so that file is not in git.
 
 | Folder | Name in the README | Weights | Whole file | In git |
 |---|---|---|---|---|
 | `distilled_every4` | TinyChord-6.4MB | 6.38 MB | 6.54 MB | yes |
 | `distilled_rank32_mrank32_every4_4bit_packed_half` | TinyChord-0.68MB | 0.68 MB | 0.84 MB | yes |
-| `distilled_prune_75_conv25_heads50_rank32_mrank32_every4_4bit_packed_half` | 0.39 MB | 0.39 MB | 0.55 MB | no |
-| `distilled_prune_93.75_conv75_heads75_rank32_mrank32_every4_4bit_packed_half` | 0.25 MB | 0.25 MB | 0.41 MB | no |
+| `distilled_prune_75_conv25_heads50_rank32_mrank32_every4_4bit_packed_half` | TinyChord-0.39MB | 0.39 MB | 0.55 MB | no |
+| `distilled_prune_93.75_conv75_heads75_rank32_mrank32_every4_4bit_packed_half` | TinyChord-0.25MB | 0.25 MB | 0.41 MB | no |
 | `distilled_prune_93.75_conv75_heads75_rank24_mrank24_every4_3bit_cut9_packed_half` | TinyChord-0.17MB | 0.17 MB | 0.34 MB | yes |
 | `distilled_prune_93.75_conv75_heads75_rank24_mrank24_every4_3bit_cut9_packed` | the model of TinyChord-256KB-5s, floats in 32 bits | 0.23 MB | 0.39 MB | yes |
+| `stream_0.17_8bit` | TinyChord-0.38MB-stream, the streaming model | 0.38 MB | 0.55 MB | yes |
 | `full` | ChordFormer as released (the first released copy), 8-bit weights | 6.38 MB | 7.00 MB | no |
 
-A whole file is larger than the weights because it also holds the 301 chords and a test clip that the board checks itself against.
+A whole file is larger than the weights because it also holds the 301 chords and a test clip that the board checks itself against. The main program runs every model but the streaming one, the 256 KB program the one made for it, and the streaming program (`firmware/stream_live`) only the streaming one.
 
 ## How to read a name
 
@@ -27,10 +28,13 @@ A *tap* is one weight of a filter: a filter makes each output a weighted sum of 
 | `4bit`, `3bit`, `packed` | Bits for each weight, and stored packed |
 | `half` | Every number outside the big matrices as a 16-bit float: row scales, biases, norms and filter taps |
 | `cut9` | Filters cut to their middle 9 taps after training |
+| `stream_0.17_8bit` | The streaming model: the network of TinyChord-0.17MB (`0.17`), trained to hear only the past, with 8-bit weights. `stream.json` beside it says what it was trained with: 54 past frames for attention, and 9-tap filters that read the frame and the 8 before it |
 
 ## Make one
 
-`$PY` is a Python 3.11 with the packages of `requirements.txt`. Run from the top of the repository. Every command also needs ChordFormer's released weights (`TINYCHORD_RELEASED`) and one short sound file that goes into every `data.bin` as its test clip (`TINYCHORD_TEST_CLIP`). `distill.py` also needs the thesis repository (`TINYCHORD_THESIS`) and GuitarSet in `data/guitarset/`. `reexport.py` needs the thesis repository too, for a model with parts removed or low-rank matrices, unless an earlier run has kept its measurements in `eval/cache/`. `tools/paths.py` says where each is looked for if its variable is not set. See [`tools/make_models/`](../tools/make_models/).
+`$PY` is a Python 3.11 with the packages of `requirements.txt`. Run from the top of the repository. Every command also needs ChordFormer's released weights (`TINYCHORD_RELEASED`) and one short sound file that goes into every `data.bin` as its test clip (`TINYCHORD_TEST_CLIP`). `distill.py` also needs the thesis repository (`TINYCHORD_THESIS`) and GuitarSet in `data/guitarset/`. `reexport.py` needs the thesis repository too, for a model with parts removed or low-rank matrices, unless an earlier run has kept its measurements in `eval/cache/`. `tools/paths.py` says where each is looked for if its variable is not set, and [`docs/setup.md`](../docs/setup.md#to-score-a-dataset-or-to-make-models) what each folder has to hold. Neither folder comes with this repository. See [`tools/make_models/`](../tools/make_models/).
+
+The table has a command for three of the models. For the others, the folder's name spells the options: `prune_75_conv25_heads50` is `--feed-forward 75 --convolution 25 --heads 50`, `rank32` and `mrank32` are `--rank 32 --matrix-rank 32`, `3bit` is `--bits 3`, `packed` is `--packed`, and `reexport.py` adds `half` with `--half` and `cut9` with `--cut-kernel 9`. The streaming model was trained and written by code that is not in this repository. Every export also writes `clip_blocks.bin` beside `data.bin`, for debugging; no tool reads it.
 
 | Model | Command |
 |---|---|

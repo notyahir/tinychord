@@ -1,6 +1,6 @@
 # firmware/common
 
-The chord recognizer, as C++ headers. The board programs and the laptop tools include the same files for the front end, the network and the decoder, so they compute the same numbers. The last column says who includes each file.
+The chord recognizer, as C++ headers. The board's programs and the laptop tools include the same files for the front end, the network and the decoder, so they compute the same numbers. The last column says who includes each file.
 
 | File | What it does | Used by |
 |---|---|---|
@@ -15,9 +15,13 @@ The chord recognizer, as C++ headers. The board programs and the laptop tools in
 | `remote_flash.h` | Lets the laptop put the board in flashing mode | board only (needs libDaisy) |
 | `chord_lights.h` | The colours of the Pod's two lights for a chord | main program, `tools/laptop/chord_lights.cpp` |
 | `chord_screen.h` | What the Pod's screen shows, on a Pod that has one: how a chord and the model are written, and the picture. Uses libDaisy's fonts | main program, `tools/laptop/chord_screen.cpp` |
-| `screen_i2c.h` | Sends that picture to the screen: the pages of it that changed | board only (needs libDaisy) |
+| `screen_i2c.h` | Sends that picture to the screen: the pages of it that changed | main program only (needs libDaisy) |
+| `chord_knobs.h` | The Pod's two knobs: the position each one gives, and the decoder's change penalty and seventh bonus at each position | main program, `tools/laptop/run_clips.cpp` |
 | `compare.h` | Counts how far two results are from each other. Used by the main program's check of itself | main program |
 | `layer_bench.h` | What the layer timing runs | main program, `tools/board/layer_bench.cpp` |
+| `live_frontend.h` | The front end and the decoder for a stream: one sample in at a time, a step every 4th frame | streaming program, `tools/laptop/stream_laptop.cpp` |
+| `stream_net.h` | The network for a stream: one frame read at a time, keeping what later frames need | streaming program, `tools/laptop/stream_laptop.cpp` |
+| `data_inbox.h` | Receives a model file from the laptop over USB | streaming program only (needs libDaisy) |
 
 A *fingerprint* is a 32-bit number worked out from a block of bytes. Two machines whose fingerprints agree almost surely hold the same bytes, so it is how we check that the board and the laptop got the same numbers.
 
@@ -103,6 +107,8 @@ best path:
 
 The penalty is 30, divided by N for a model that reads every N-th frame. Every switch costs the same, so "the best chord so far" is one number, and a frame takes 301 steps. Comparing every chord with every other would take 301 times as many.
 
+The decoder takes two settings. The *change penalty* is the 30 above. The *seventh bonus* is added to the score of every chord that has a seventh, on every frame: above 0 a seventh is named more readily, below 0 less. It is 0 for every clip, which changes nothing. Other values come from the Pod's two knobs, while the board names live chords, and from the app's two sliders for a laptop session (`chord_knobs.h` has the values for both).
+
 ## data_file.h
 
 `data.bin` is one file with three parts: the model, the chord table and a test clip. This header checks that it is a valid file (it starts with `TCD1` or `TCD2`) and returns addresses inside it: where each part starts in memory. Nothing is copied here. `TCD2` also holds the *step*: the model reads every step-th frame.
@@ -117,3 +123,21 @@ The same network and decoder, with four changes in where numbers live:
 - The decoder's *back pointers* (which chord each path came from) take 9 bits each. `decoder.h` uses 16.
 
 `tools/laptop/tiny_check.cpp` checks that it gives the same numbers.
+
+## live_frontend.h and stream_net.h
+
+The streaming program's two files. They call the functions of `frontend.h`, `chordformer.h` and `decoder.h` and change none of them.
+
+```
+for each sample of sound:
+    push it into the front end, which computes every 4th frame as its samples arrive
+    2 frames after such a frame's centre, a step:
+        features = each octave's latest complete frame (the lowest octave's is 19 steps old),
+                   in decibels below the loudest value of the last 54 steps
+        one frame through the 4 blocks:
+            filters read this frame and the 8 before it
+            attention compares this frame with itself and the 53 before it, kept in a ring
+        decoder: one step of the best-path search, forward only; show the chord whose path is best
+```
+
+A step comes every 92.9 ms. [`firmware/stream_live/`](../stream_live/) has what this costs in time and accuracy.

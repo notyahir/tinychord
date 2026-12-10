@@ -4,9 +4,10 @@ The code that runs on the Daisy Pod. It is C++. Most of it is also compiled for 
 
 | Folder | What it is |
 |---|---|
-| [`common/`](common/) | The chord recognizer: front end, network, decoder. All of that compiles for the board and for a laptop. In `int8_linear.h`, `#ifdef __arm__` picks the chip's own multiply instructions on the board and plain C++ on a laptop. Three files, `clip_inbox.h`, `remote_flash.h` and `screen_i2c.h`, need libDaisy (the Daisy boards' own library) and compile only for the board. `chord_screen.h` uses libDaisy's fonts |
+| [`common/`](common/) | The chord recognizer: front end, network, decoder. All of that compiles for the board and for a laptop. In `int8_linear.h`, `#ifdef __arm__` picks the chip's own multiply instructions on the board and plain C++ on a laptop. Four files, `clip_inbox.h`, `data_inbox.h`, `remote_flash.h` and `screen_i2c.h`, need libDaisy (the Daisy boards' own library) and compile only for the board. `chord_screen.h` uses libDaisy's fonts |
 | [`chordformer/`](chordformer/) | The main program. It uses SDRAM |
 | [`chordformer_256k/`](chordformer_256k/) | The 256 KB program. It computes in 254 KB of on-chip memory and uses no SDRAM |
+| [`stream_live/`](stream_live/) | The streaming program. It has no clip: a chord for every 93 ms of sound, from a model trained to hear only the past |
 
 ## What happens to a clip of sound
 
@@ -19,6 +20,12 @@ or from the laptop over USB (16-bit, 22,050 samples a second)
 the chords are printed over USB as: chord <start> <end> <name>
 live, the chord sounding now also goes onto the Pod's two lights and its screen, if it has one
 ```
+
+The streaming program goes through the same three stages one sample at a time, with `live_frontend.h` and `stream_net.h` on top of the three files above ([`stream_live/`](stream_live/)).
+
+## What you need to build and flash
+
+A Daisy Pod, the Arm compiler (`arm-none-eabi-gcc`), `dfu-util`, and libDaisy, built. [`docs/setup.md`](../docs/setup.md#to-flash-the-board) says where to get each, which versions we used, and the steps. The flashing tools have only been run on a Mac: `tools/flash.sh` looks for the board's serial port under `/dev/cu.usbmodem*`. No board is needed for the app, which runs this code built for the laptop.
 
 A *frame* is one column of the spectrogram, every 23 ms. Every TinyChord model reads every 4th frame; ChordFormer as released reads every frame.
 
@@ -38,9 +45,9 @@ A *frame* is one column of the spectrogram, every 23 ms. Every TinyChord model r
 
 A Makefile is a list of commands for building a program. Typing `make` in a folder with one runs them. Each program here has its own Makefile, in three parts:
 
-1. Our settings: the source file, where the program runs from, which model to send, and the compiler settings (`C_DEFS`): four in `chordformer`, six in `chordformer_256k`.
+1. Our settings: the source file, where the program runs from, which model to send, and the compiler settings (`C_DEFS`): five lines of them in `chordformer`, six in `chordformer_256k`, three in `stream_live`.
 2. libDaisy's own Makefile, included in the middle. It does most of the work.
-3. `program-data`, our rule that sends a model to the board.
+3. `program-data`, our rule that sends a model to the board. The streaming program has none: its model goes over USB once it runs.
 
 The README of each program explains its settings. The Daisy *bootloader*, a small program that starts first on the board, receives new programs and models over USB.
 

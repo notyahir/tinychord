@@ -22,7 +22,7 @@ released weights (PyTorch)
 
 ## What `export_model.py` writes
 
-`data.bin` starts with `TCD2`, then three offsets (where the model, the chord table and the test clip start), the model's size, and the *step*: the model reads every step-th frame. The `models/full` file we have starts with `TCD1`, which has no step; the exporter now writes only `TCD2`. Then come the model, the chord table (301 chords, and which class each wants from each group of scores) and a test clip. Big matrices are stored as whole numbers with one scale per row, and the rest as floats (16-bit floats if it is written by `reexport.py --half`). `firmware/common/chordformer.h` reads the model in exactly this order.
+`data.bin` starts with `TCD2`, then three offsets (where the model, the chord table and the test clip start), the model's size, and the *step*: the model reads every step-th frame. A file that starts with `TCD1` has no step and its model reads every frame; the exporter writes only `TCD2`. Then come the model, the chord table (301 chords, and which class each wants from each group of scores) and a test clip. Big matrices are stored as whole numbers with one scale per row, and the rest as floats (16-bit floats if it is written by `reexport.py --half`). `firmware/common/chordformer.h` reads the model in exactly this order.
 
 ## `prune.py`, step by step
 
@@ -61,10 +61,10 @@ keep the pass closest to the teacher on the held-out clips, write the model
 | Training | 20 iReal tunes, each as the iReal Pro audio and three MIDI renders, and every GuitarSet take of players 0 to 3 |
 | Held out | 20 other iReal tunes, and the accompaniment takes of GuitarSet players 4 and 5 |
 
-The training recordings on our laptop last 6.9 hours (1.2 of iReal audio, 3.7 of renders, 2.0 of GuitarSet). Each is cut into clips twice, the second time starting half a clip (40 s) later, so `distill.py` prints 10.9 hours in 698 clips.
+The training recordings last 6.9 hours (1.2 of iReal audio, 3.7 of renders, 2.0 of GuitarSet). Each is cut into clips twice, the second time starting half a clip (40 s) later, so `distill.py` prints 10.9 hours in 698 clips.
 
 ## Options and what is needed
 
 The comment at the top of `distill.py` and `prune.py` lists their main options, and that of `reexport.py` shows one command. The other options (for example `--rank`, `--fitted` and `--kernel` of `distill.py`, and `--cut-kernel` of `reexport.py`) are only under `--help`.
 
-Run from the top of the repository. `TINYCHORD_RELEASED` and `TINYCHORD_THESIS` say where the two folders are, if they are not beside this repository (`tools/paths.py`). Every export also needs the test clip's sound file, `TINYCHORD_TEST_CLIP`. `export_model.py` alone does not read the thesis repository.
+Run from the top of the repository. `TINYCHORD_RELEASED` and `TINYCHORD_THESIS` say where the two folders are, if they are not beside this repository (`tools/paths.py`). Every export also needs the test clip's sound file, `TINYCHORD_TEST_CLIP`. `export_model.py` alone does not read the thesis repository, and `export_frontend.py` and `model_bytes.py` need neither folder. `distill.py --pop N` adds the audio of the first N songs of the pop set to the training audio.
