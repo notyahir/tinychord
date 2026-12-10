@@ -3,8 +3,10 @@
 # chord files and recordings from runs, and builds.
 data/
 labels/
-# Model files: four are in git so that a clone runs and can flash both programs. models/README.md lists all of them.
+# Model files: five are in git so that a clone runs and can flash all three programs. models/README.md lists all of them.
 models/*/*
+!models/stream_0.17_8bit/data.bin
+!models/stream_0.17_8bit/stream.json
 !models/distilled_every4/data.bin
 !models/distilled_rank32_mrank32_every4_4bit_packed_half/data.bin
 !models/distilled_prune_93.75_conv75_heads75_rank24_mrank24_every4_3bit_cut9_packed_half/data.bin
@@ -22,5 +24,3 @@ __pycache__/
 .DS_Store
 eval/board_whole/
 eval/own/
-# A link into the work folder, which is not part of this repository.
-/bench
