@@ -11,8 +11,9 @@
 
 const float  kChangePenalty = 30.0f; // what the decoder charges for switching chord between two frames of the model as released
 const size_t kMaxChords     = 512;
+const size_t kSeventhHead   = 2;     // which of the six heads says the seventh: 0 none, 1 major, 2 flat, 3 diminished
 
-// One chord the decoder can choose, as stored in chords.bin: the class it wants
+// One chord the decoder can choose, as stored in data.bin's chord table: the class it wants
 // from each of the six heads (-1 where a head has no say), and its name.
 struct Chord
 {
@@ -27,7 +28,7 @@ struct ChordTable
     const Chord    *chords;
 };
 
-// Points a ChordTable at the contents of chords.bin. Nothing is copied.
+// Points a ChordTable at the chord table inside data.bin. Nothing is copied.
 inline ChordTable LoadChords(const uint8_t *file)
 {
     const uint32_t *words = (const uint32_t *)file;
@@ -127,19 +128,29 @@ inline float Fit(const Chord &chord, const float *log_probabilities, const uint3
     return fit;
 }
 
+// Whether a chord of the table has a seventh.
+inline bool HasSeventh(const Chord &chord)
+{
+    return chord.wanted[kSeventhHead] > 0;
+}
+
 // Picks one chord per frame. Staying on a chord is free and switching costs
 // change_penalty, so a new chord has to fit clearly better before the decoder
 // moves to it. The first frame is always chord 0, "no chord", as in the original.
 // A model that reads every N-th frame is decoded with kChangePenalty / N: each of
 // its frames stands for N, so its fit counts N times against the same penalty.
+// seventh_bonus is added to the fit of every chord that has a seventh, on every
+// frame: above 0 the decoder names sevenths more readily, below 0 less. It is in
+// the units of the fit, the logarithm of a probability. At 0 it changes nothing.
 // back is scratch memory of frames * table.count entries.
 inline void DecodeChords(const ChordTable &table, const float *log_probabilities, size_t frames, uint16_t *back, uint16_t *picks,
-                         float change_penalty = kChangePenalty)
+                         float change_penalty = kChangePenalty, float seventh_bonus = 0.0f)
 {
-    // Step 1: the best total so far for a path ending on each chord
-    float  best[kMaxChords];
+    // Step 1: the best total so far for a path ending on each chord, and each chord's bonus
+    float  best[kMaxChords], bonus[kMaxChords];
     size_t leader = 0;
     for(size_t j = 0; j < table.count; j++) best[j] = -INFINITY;
+    for(size_t j = 0; j < table.count; j++) bonus[j] = HasSeventh(table.chords[j]) ? seventh_bonus : 0.0f;
     best[0] = Fit(table.chords[0], log_probabilities, table.head_sizes);
 
     // Step 2: frame by frame, each chord either continues its own path or takes over the leader's
@@ -154,7 +165,7 @@ inline void DecodeChords(const ChordTable &table, const float *log_probabilities
         {
             bool stay                 = best[j] > change;
             back[t * table.count + j] = (uint16_t)(stay ? j : leader);
-            best[j]                   = (stay ? best[j] : change) + Fit(table.chords[j], frame, table.head_sizes);
+            best[j]                   = (stay ? best[j] : change) + Fit(table.chords[j], frame, table.head_sizes) + bonus[j];
             if(best[j] > top)
             {
                 top         = best[j];

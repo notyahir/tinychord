@@ -1,12 +1,12 @@
 // Runs the board's network and decoder over one whole recording on the laptop, in clips as on the board.
 // Writes the chords as a .lab file and prints how long the network and the decoder took, then
 // fingerprints of the numbers at each stage (of the last clip, for the stages inside the network), which
-// tools/board/board_check.py compares with the board's. tools/score/evaluate.py and tools/board/board_check.py compile and
-// run this.
+// tools/board/board_check.py compares with the board's. tools/score/evaluate.py, tools/board/board_check.py,
+// tools/board/cable_check.py and the app compile and run this.
 //
 //   run_clips <data.bin> <features: raw floats, 288 per frame> <frames per clip> <out.lab> [margin frames]
 //             [pool] [float or 16] [shifts] [follow tuning: 0 or 1] [decode: recording or clip]
-//             [log-probabilities out]
+//             [log-probabilities out, or -] [change: -5 to 5] [seventh: -5 to 5]
 //
 // The features file holds all 288 bins of every frame, as the front end gives them. A model made for a
 // slower frame rate (tools/make_models/prune.py --every) says so in its model file: the network then reads every N-th
@@ -24,13 +24,17 @@
 //                   the board does when it is given a recording one clip at a time. Otherwise it runs
 //                   once over the whole recording.
 //   log-probabilities out   the log-probabilities the decoder reads are also written to that file, 100
-//                   raw floats per frame read
+//                   raw floats per frame read. A - writes none
+//   change, seventh the decoder's two settings, as positions of the Pod's two knobs
+//                   (firmware/common/chord_knobs.h): how readily the chord changes, and how readily a
+//                   seventh is named. 0 and 0, the middle, if not given: the decoder as every clip has it
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
 
+#include "../../firmware/common/chord_knobs.h"
 #include "../../firmware/common/chordformer.h"
 #include "../../firmware/common/data_file.h"
 #include "../../firmware/common/decoder.h"
@@ -65,9 +69,9 @@ double NowMs()
 
 int main(int argc, char **argv)
 {
-    if(argc < 5 || argc > 12)
+    if(argc < 5 || argc > 14)
     {
-        fprintf(stderr, "usage: run_clips <data.bin> <features> <frames per clip> <out.lab> [margin frames] [pool] [float or 16] [shifts] [follow tuning: 0 or 1] [decode: recording or clip] [log-probabilities out]\n");
+        fprintf(stderr, "usage: run_clips <data.bin> <features> <frames per clip> <out.lab> [margin frames] [pool] [float or 16] [shifts] [follow tuning: 0 or 1] [decode: recording or clip] [log-probabilities out, or -] [change: -5 to 5] [seventh: -5 to 5]\n");
         return 1;
     }
 
@@ -81,7 +85,10 @@ int main(int argc, char **argv)
     size_t                shifts       = argc > 8 ? atoi(argv[8]) : 1;
     bool                  tuned        = argc > 9 && atoi(argv[9]) == 1;
     bool                  by_clip      = argc > 10 && strcmp(argv[10], "clip") == 0;
+    int                   change       = argc > 12 ? atoi(argv[12]) : 0;
+    int                   seventh      = argc > 13 ? atoi(argv[13]) : 0;
     if(clip_frames == 0 || pool == 0 || shifts == 0 || shifts > kMaxShifts) return 1;
+    if(change < -kKnobSteps || change > kKnobSteps || seventh < -kKnobSteps || seventh > kKnobSteps) return 1;
     DataFile              data;
     Model                 model;
     std::vector<float>    widened(2 * data_file.size()); // room for a "TCH" model's floats: at most two 16-bit floats a word of the file
@@ -151,11 +158,11 @@ int main(int argc, char **argv)
         ToLogProbabilities(scores.data(), total, table.head_sizes);
     if(by_clip)
         for(size_t clip = 0, first = 0; clip < counts.size(); first += counts[clip++])
-            DecodeChords(table, scores.data() + first * kScores, counts[clip], back.data(), picks.data() + first, kChangePenalty / step);
+            DecodeChords(table, scores.data() + first * kScores, counts[clip], back.data(), picks.data() + first, PenaltyAt(change) / step, BonusAt(seventh));
     else
-        DecodeChords(table, scores.data(), total, back.data(), picks.data(), kChangePenalty / step);
+        DecodeChords(table, scores.data(), total, back.data(), picks.data(), PenaltyAt(change) / step, BonusAt(seventh));
     printf("network %.1f ms  decoder %.1f ms\n", network_ms, NowMs() - started);
-    if(argc > 11)
+    if(argc > 11 && strcmp(argv[11], "-") != 0)
     {
         FILE *kept = fopen(argv[11], "wb");
         if(!kept || fwrite(scores.data(), sizeof(float), scores.size(), kept) != scores.size()) return 1;

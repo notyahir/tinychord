@@ -14,7 +14,8 @@
 //
 // The screen has three places. A small line at the top names the model. The middle says what the
 // board is doing, or, while it names chords live, the chord sounding now in large letters. A small
-// line at the bottom adds a detail: the length of the clip or of the live window.
+// line at the bottom adds a detail: the length of the clip or of the live window, the two knobs'
+// positions while either is off the middle, or that the input is quiet.
 //
 // A chord is written as the app writes it (chordText in tools/app/page/app.js), with # and b for
 // the sharp and the flat: the root, the kind, and a bass note after a slash. The model's C:maj is
@@ -127,4 +128,10 @@ inline void WriteModelName(size_t model_bytes, size_t step, char *out)
 inline void WriteWindow(float seconds, char *out)
 {
     snprintf(out, kScreenText, "%d s window", (int)(seconds + 0.5f));
+}
+
+// The bottom line when one of the Pod's two knobs is off the middle: both positions (chord_knobs.h).
+inline void WriteKnobs(int change, int seventh, char *out)
+{
+    snprintf(out, kScreenText, "change %+d  7th %+d", change, seventh);
 }

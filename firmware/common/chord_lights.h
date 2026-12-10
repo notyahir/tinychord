@@ -28,15 +28,13 @@
 // kLightFull switches, which is 125 cycles a second at 8 and too fast to see.
 const uint8_t kLightFull = 8;
 // The weaker colour of a mixed hue such as orange. 3 of 8 and not 4, because the
-// eye sees half the light as more than half as bright. Not yet tuned by eye.
+// eye sees half the light as more than half as bright. Chosen by that reasoning, not by eye.
 const uint8_t kLightPart = 3;
 // The seventh's blink, in ms. Chosen to be seen at least once while a chord of a
-// second is shown, and short enough to leave the triad's colour readable. Not
-// yet tuned by eye.
+// second is shown, and short enough to leave the triad's colour readable. Chosen
+// by that reasoning, not by eye.
 const uint32_t kBlinkEvery = 800;
 const uint32_t kBlinkLasts = 90;
-
-const size_t kSeventhHead = 2; // which of the six heads says the seventh: 0 none, 1 major, 2 flat, 3 diminished
 
 struct Light
 {
