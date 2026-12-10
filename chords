@@ -6,21 +6,29 @@
 #   ./chords --live           the app, with the Daisy listening to its line input and naming the chords itself
 #   ./chords --mic            the app, with the laptop's sound input already running
 #   ./chords song.wav         the app, with that recording's chords worked out
-#                             (add --reference chords.lab to score it)
+#                             (add --reference chords.lab to score it: that needs the scorer, see docs/setup.md)
+#   ./chords --stream         the app, with the laptop's live sessions named by the streaming model
+#   Options go after the file: ./chords song.wav --model NAME
 #
 # The same without the app, printed in the terminal (tools/app/chords_of.py and tools/app/chords_live.py say how):
 #   ./chords --terminal song.wav      ./chords --terminal --live      ./chords --terminal --mic
 #   ./chords --live 20                the board records 20 s from its line input, once
 #
 # tools/app/server.py is the app. The board is used when it is plugged in, answers, and no other program is using it.
-# A board running the streaming program (firmware/stream_live, in tinychord_work) works the same way: the app sees
+# A board running the streaming program (firmware/stream_live) works the same way: the app sees
 # which program it runs and reads its chords as they change, a step every 92.9 ms.
-# The Python to use: $TINYCHORD_PYTHON, else the environment ./chords --setup made (.venv), else the ChordFormer
-# environment beside this repository, else python3.
+# The Python to use: $TINYCHORD_PYTHON, else the environment ./chords --setup made (.venv), else ChordFormer's own
+# environment if it is beside this repository, else python3 if it has the app's packages.
 here="$(cd "$(dirname "$0")" && pwd -P)"
 python="${TINYCHORD_PYTHON:-$here/.venv/bin/python}"
 [ -x "$python" ] || python="$here/../harmony_analysis/ai_experiments/ireal_validation/models/envs/chordformer/bin/python"
-[ -x "$python" ] || python=python3
+if [ ! -x "$python" ]; then
+    python=python3
+    if [ "$1" != "--setup" ] && ! python3 -c "import numpy, soundfile" 2>/dev/null; then
+        echo "chords: the app's packages are not installed here. Run ./chords --setup once." >&2
+        exit 1
+    fi
+fi
 tools="$(dirname "$0")/tools"
 numbered() { echo "$1" | grep -q "^[0-9]"; }
 case "$1" in

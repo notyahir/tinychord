@@ -119,13 +119,16 @@ def listen(process):
             arrived += len(samples)
 
 
-# One chord name per frame for a stretch of sound, by the board's code on the laptop, and its spectrogram.
-def chords_in(samples, folder, runner, frontend, data, shifts):
+# One chord name per frame for a stretch of sound, by the board's code on the laptop, and its spectrogram. `change`
+# and `seventh` are the positions of the Daisy Pod's two knobs, -5 to 5 (firmware/common/chord_knobs.h): how readily
+# the decoder changes the chord, and how readily it names a seventh. At 0 the chords are those of any clip.
+def chords_in(samples, folder, runner, frontend, data, shifts, change=0, seventh=0):
     frames = len(samples) // HOP
     audio_file, feature_file, lab = Path(folder) / "window.s16", Path(folder) / "window.f32", Path(folder) / "window.lab"
     samples[:frames * HOP].tofile(audio_file)
     subprocess.run([frontend, str(audio_file), str(frames), str(feature_file)], check=True, stdout=subprocess.DEVNULL)
-    subprocess.run([runner, str(data), str(feature_file), str(frames), str(lab), "0", str(POOL), ATTENTION, str(shifts), "0", "clip"], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([runner, str(data), str(feature_file), str(frames), str(lab), "0", str(POOL), ATTENTION, str(shifts), "0", "clip", "-", str(change), str(seventh)], check=True,
+                   stdout=subprocess.DEVNULL)
     return per_frame(read_lab(lab), frames), np.fromfile(feature_file, dtype=np.float32).reshape(-1, ALL_BINS)
 
 

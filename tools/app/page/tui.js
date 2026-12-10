@@ -71,6 +71,36 @@ function field({ label, read, choices, write, help, locked }) {
     enter: (app) => why ? refuse(app) : all.length === 2 ? step(1) : app.open(choicePopup(label, all, at, write))
   };
 }
+// "Label        [·····|··■··] +3", a whole number from -reach to +reach with the middle marked. + and - move it
+// a step and stop at the ends, and Enter lists the values, the highest at the top. `locked(state)` is as a
+// field's.
+function slider({ label, reach, read, write, help, locked }) {
+  const value = h("span");
+  const el = h("button", "row");
+  el.append(h("span", "", label), value);
+  const signed = (number) => (number > 0 ? `+${number}` : `${number}`);
+  const all = Array.from({ length: 2 * reach + 1 }, (_, i) => [reach - i, signed(reach - i).padStart(2)]);
+  let at, why;
+  const refuse = (app) => app.open(messagePopup(label, wrap(why, 40)));
+  return {
+    el,
+    name: label,
+    does: "List Values",
+    help,
+    step(by, app) {
+      const to = Math.max(-reach, Math.min(reach, at + by));
+      if (why) refuse(app);
+      else if (to !== at) write(to);
+    },
+    update(state) {
+      at = read(state);
+      const track = all.map(([number]) => number === at ? "■" : number === 0 ? "|" : "·").reverse().join("");
+      value.textContent = `[${track}] ${signed(at).padStart(2)}`;
+      why = locked?.(state);
+    },
+    enter: (app) => why ? refuse(app) : app.open(choicePopup(label, all, reach - at, write))
+  };
+}
 // A command. With `confirm` it asks first.
 function action({ label, name = label, does = "Run", help, confirm, run }) {
   const el = h("button", "row", label);
@@ -338,4 +368,4 @@ function createApp({ root, feed, tabs, status, lamp, first, keys = {}, legend = 
   return app;
 }
 
-export { h, wrap, cut, heading, text, rule, blank, info, field, action, submenu, messagePopup, confirmPopup, createApp };
+export { h, wrap, cut, heading, text, rule, blank, info, field, slider, action, submenu, messagePopup, confirmPopup, createApp };

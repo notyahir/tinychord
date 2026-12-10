@@ -27,7 +27,6 @@ Options:
   --out FOLDER            default eval/own/. It gets <name>.lab, .html, .board.lab (the board), .wav (--live).
 """
 import argparse
-import glob
 import html
 import json
 import os
@@ -45,7 +44,7 @@ sys.path.insert(0, str(Path(__file__).absolute().parent.parent))  # tools/, for 
 
 import numpy as np
 
-from board.board_check import (FRAMES_PER_SECOND, MAX_KEYS, SHOWN, asked_for, audio_from_board, check_room, exchange, fingerprint, from_frames, keys_needed, open_board,
+from board.board_check import (FRAMES_PER_SECOND, MAX_KEYS, SHOWN, asked_for, audio_from_board, board_ports, check_room, exchange, fingerprint, from_frames, keys_needed, open_board,
                          per_frame, read_answer, run_on_board_patiently)
 from score.evaluate import ALL_BINS, HOP, REPO, SAMPLE_RATE, board_audio, build_frontend, build_runner, data_of, frame_step, frames_in, read_lab, write_lab
 
@@ -70,7 +69,7 @@ def clock(seconds):
     return f"{int(seconds // 60)}:{seconds % 60:04.1f}"
 
 
-# What board_with says of a board that runs the streaming program (firmware/stream_live, built in tinychord_work)
+# What board_with says of a board that runs the streaming program (firmware/stream_live)
 # instead of firmware/chordformer. That program holds a streaming model, which names the chords as the sound
 # arrives, and it takes no clips.
 STREAMING = "it runs the streaming program, which takes no clips"
@@ -89,11 +88,11 @@ def streaming_answer(lines):
 # program holds no model of this kind, and the answer is STREAMING: with its port only for a caller that asks with
 # streaming=True and can use that program, and without for the others.
 def board_with(data, streaming=False):
-    if not glob.glob("/dev/cu.usbmodem*"): return None, "no board is plugged in"
+    if not board_ports(): return None, "no board is plugged in"
     # Another program that has the board's port open is reading what it prints: opening it here would take
     # lines away from that program, and a stop sent here would end its live chords. So the board is left to
     # it.
-    holders = subprocess.run(["lsof", "-t", *glob.glob("/dev/cu.usbmodem*")], capture_output=True, text=True).stdout.split()
+    holders = subprocess.run(["lsof", "-t", *board_ports()], capture_output=True, text=True).stdout.split()
     others = [pid for pid in holders if pid != str(os.getpid())]
     if others: return None, f"another TinyChord program is using the board (process {others[0]}; close that one first)"
     try:
@@ -197,7 +196,7 @@ if __name__ == "__main__":
     parser.add_argument("audio", type=Path, nargs="?")
     parser.add_argument("--live", type=float, nargs="?", const=20.0, metavar="SECONDS")
     parser.add_argument("--laptop", action="store_true")
-    parser.add_argument("--board", action="store_true", help="kept for older commands: the board is used whenever it answers")
+    parser.add_argument("--board", action="store_true", help="not needed: the board is used whenever it answers")
     parser.add_argument("--model", default="distilled_every4")
     parser.add_argument("--clip-seconds", type=float, default=80.0)
     parser.add_argument("--shifts", type=int, default=1)
@@ -295,8 +294,12 @@ if __name__ == "__main__":
         else: strips.append({"name": "board", "rows": from_frames(board, args.start)})
 
     # Step 6: the score against the right chords, if they were given
+    try:
+        if args.reference: from scorer import score  # the thesis repository's, needed only here
+    except ModuleNotFoundError:
+        print("\nNot scored: --reference needs the scorer of the thesis repository (TINYCHORD_THESIS in docs/setup.md).")
+        args.reference = None
     if args.reference:
-        from scorer import score  # the thesis repo's, needed only here
         reference = [(max(start, args.start), min(end, args.start + seconds), label) for start, end, label in read_lab(args.reference) if end > args.start and start < args.start + seconds]
         if not reference: sys.exit(f"{args.reference} has no chords in that stretch of the file")
         print(f"\nScored against {args.reference.name}, percent of the time judged ({', '.join(SHOWN)}):")

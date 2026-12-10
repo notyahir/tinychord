@@ -74,6 +74,20 @@ function keyboard() {
     }
   };
 }
+// The keyboard's heading. At its right it says where the decoder's two settings stand, while they act on the
+// chords shown: the app's two for a laptop's windows, the Daisy Pod's two knobs when it names the chords.
+function notesHeading() {
+  const el = h("h2", "heading split");
+  const turned = h("span");
+  el.append(h("span", "", "Chord Notes"), turned);
+  const signed = (number) => (number > 0 ? `+${number}` : `${number}`);
+  return {
+    el,
+    update({ decoder }) {
+      turned.textContent = decoder?.acts ? `Changes ${signed(decoder.change)}  Sevenths ${signed(decoder.seventh)}` : "";
+    }
+  };
+}
 // The timeline's heading, with the key to its two colours at the right. Chords that come in steps are final
 // when they come, so there the key is left out.
 function timelineHeading() {
@@ -154,4 +168,4 @@ function levelMeter(label) {
   };
 }
 
-export { chordBox, keyboard, timelineHeading, timeline, levelMeter };
+export { chordBox, notesHeading, keyboard, timelineHeading, timeline, levelMeter };

@@ -2,7 +2,8 @@
 // snapshot, now and whenever something changed. No other file of the page talks to the app.
 //
 //   subscribe(fn)   fn(snapshot) now and on every change
-//   send(command)   {type: "set", key, value}   a setting: "listening", "device", "source", "windowSeconds" or "stream"
+//   send(command)   {type: "set", key, value}   a setting: "listening", "device", "source", "windowSeconds" or "stream",
+//                                               or one of the decoder's two, "change" or "seventh", -5 to 5
 //                   {type: "reconnect"}         look for the board again
 //                   {type: "clear"}             empty the timeline
 //                   {type: "keep"}              keep a finished laptop session as a recording
@@ -57,6 +58,7 @@ export function createFeed({ watch = false } = {}) {
   const details = {};  // recordings read so far, by id
   let status = null, live = { rows: [], tail: [] }, recordings = [], job = null, message = null;
   let models = [], deploy = { running: false };
+  const turning = {};  // a setting of the decoder on its way to the app, by its key: it shows at once, so that a second press steps on from it
   // ending: a stop was asked for, and the app is still finishing that session. again: a start was asked for meanwhile
   let ready = false, busy = false, starting = false, ending = false, again = false, gone = false, clearedAt = 0, said = 0, drawn = "";
 
@@ -88,6 +90,16 @@ export function createFeed({ watch = false } = {}) {
       // `laptop`: this laptop can stream. `board`: the streaming program can be put on the Daisy Pod from here
       stream: { model: { name: stream.model, sizeMB: stream.model_mb }, stepSeconds: STEP, laptop: stream.laptop, board: stream.board },
       settings: { listening: running || starting || queued, device: kindOf(source), source, windowSeconds, inSteps },  // on from the moment it is asked for
+      // The decoder's two settings, as positions of -5 to 5: how readily the chord changes, and how readily a
+      // seventh is named. `acts`: they act on what is named now or would be on a start. For the windows of a
+      // laptop session they are the app's own. A Daisy Pod that names the chords has its two knobs for them
+      // (`pod`), and says where they stand with each window, or why it does not read them (`why`): until then
+      // the app does not know them. An app started before it had them says nothing of them, and one started
+      // before it read the Daisy Pod's says nothing of those ("older app")
+      decoder: live.change == null ? null
+        : kindOf(source) === "daisy" ? { change: live.pod?.change ?? 0, seventh: live.pod?.seventh ?? 0, acts: !inSteps && live.pod?.change != null, pod: true,
+            why: live.pod?.why ?? (live.source === "daisy" && live.windows && live.pod === undefined ? "older app" : undefined) }
+        : { change: turning.change ?? live.change, seventh: turning.seventh ?? live.seventh, acts: !inSteps },
       choices: {
         // The device the model runs on. A live session has its sound and its model on one device: the Daisy Pod
         // hears its own line input, and the laptop one of its own sound inputs
@@ -149,7 +161,7 @@ export function createFeed({ watch = false } = {}) {
       const check = ended && next.check;
       if (check && !(check.intact && (check.quiet || check.same === check.frames))) say("Checked on the Laptop",(check.quiet ? "The Daisy Pod's last window was silence." : `The Daisy Pod's last window, run again on this laptop: the same chord on ${check.same} of ${check.frames} frames.`)
         + ` Its sound and spectrogram are ${check.intact ? "bit for bit the laptop's" : "DIFFERENT from the laptop's"}.`, "error");
-      const stamp = [next.running, next.windows, next.heard, next.level, next.error, next.saved, !!next.check, next.note, ended, ending].join();
+      const stamp = [next.running, next.windows, next.heard, next.level, next.error, next.saved, !!next.check, next.note, ended, ending, next.change, next.seventh, next.pod?.change, next.pod?.seventh, next.pod?.why].join();
       if (stamp !== drawn) emit();
       drawn = stamp;
       // The Daisy Pod is free again. Asking what is plugged in takes about a second, and the screen does not wait for it
@@ -236,6 +248,14 @@ export function createFeed({ watch = false } = {}) {
     // and sends its sound back, and the laptop checks it, which takes seconds. A start asked for meanwhile waits
     // for that (`again`), and poll() makes it once the session has ended.
     async set({ key, value }) {
+      // The decoder's two settings are the one thing a session does not keep: its next window has them
+      if (key === "change" || key === "seventh") {
+        if (watch || live.change == null) return;
+        turning[key] = value;
+        const { change, seventh } = await post("/api/live/knobs", { [key]: value });
+        if (turning[key] === value) delete turning[key];  // no later one is on its way
+        return void Object.assign(live, { change, seventh });
+      }
       if (key !== "listening") {
         if (live.running && !ending) return;  // a session keeps the settings it was started with
         // The device brings its source with it, the Daisy Pod's line input or the laptop's input chosen last,

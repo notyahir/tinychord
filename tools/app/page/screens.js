@@ -1,8 +1,8 @@
 // The four screens, each a list of rows (tui.js), and the line at the bottom. Everything shown comes from the
 // feed's snapshot (feed.js); everything changed goes through feed.send.
-import { h, cut, heading, text, rule, blank, info, field, action, submenu, messagePopup, confirmPopup } from "./tui.js";
+import { h, cut, heading, text, rule, blank, info, field, slider, action, submenu, messagePopup, confirmPopup } from "./tui.js";
 import { describe } from "./chords.js";
-import { chordBox, keyboard, timelineHeading, timeline, levelMeter } from "./widgets.js";
+import { chordBox, notesHeading, keyboard, timelineHeading, timeline, levelMeter } from "./widgets.js";
 
 const WIDE = 49;  // cells across the left pane
 const LINES = 12;  // lines of chords on one page of a recording
@@ -21,6 +21,15 @@ const naming = (s, of = listened(s)) => (of.inSteps ? s.stream.model : s.model);
 const noWindow = (s) => s.settings.inSteps && s.settings.source === "daisy";
 // Why a setting cannot be changed now, if it cannot.
 const locked = (s) => s.settings.listening && "Stop listening to change this. A session keeps the settings it was started with.";
+// Why the decoder's two settings cannot be moved from here now, if they cannot. The app's own act on the windows
+// of a laptop session. A Daisy Pod that names the chords has its two knobs for them, and the sliders show those.
+const noDecoder = (s) => (!s.decoder ? "This app was started before it had this setting. Close it and run ./chords again."
+  : s.decoder.pod ? (s.decoder.why === "no screen" ? "This Daisy Pod does not read its knobs: it found no screen, and takes itself for a board with no knobs."
+    : s.decoder.why === "older app" ? "This app was started before it read the Daisy Pod's knobs. Close it and run ./chords again."
+    : s.decoder.why === "older program" ? "The Daisy Pod's program is from before it read its knobs for the app. Flash the program again."
+    : s.settings.inSteps ? "The streaming model has no such setting."
+    : "On the Daisy Pod its own knobs set this: knob 1 Changes, knob 2 Sevenths. This shows where they stand while it listens.")
+  : s.settings.inSteps && "The streaming model has no such setting. To try it, choose a window on the Live screen.");
 // A folder's name in so many cells. A long one keeps its two ends, where such names differ.
 const brief = (name, cells) => (name.length <= cells ? name : `${name.slice(0, cells - 22)}..${name.slice(-20)}`);
 // A model's megabytes. The app cannot say them for the streaming model if its file is not on this laptop.
@@ -119,6 +128,11 @@ function chart(clip, feed) {
     if (board?.used) lines.push(`Daisy Pod: ${board.intact ? "same" : "SPECTROGRAM DIFFERS. Same"} chord on ${board.same} of ${board.frames} frames.`);
     else if (board) lines.push(`Daisy Pod: not used, ${board.why}`);
     else lines.push(!detail.live ? "Worked out on the laptop by the Daisy Pod's code." : detail.model.startsWith("stream_") ? "Named live on the laptop by the streaming model." : "Named live on the laptop by the Daisy Pod's code.");
+    // A kept session whose windows had the decoder's two settings off the middle: its chords are not what the
+    // file's would be
+    const turned = (detail.knobs ?? []).filter(([change, seventh]) => change || seventh);
+    const signed = (number) => (number > 0 ? `+${number}` : `${number}`);
+    if (turned.length) lines.push(detail.knobs.length > 1 ? "Decoder: Changes and Sevenths were moved." : `Decoder: Changes ${signed(turned[0][0])}, Sevenths ${signed(turned[0][1])}.`);
     if (scored) {
       const rules = ["maj_or_min", "true_sevenths"].filter((rule) => scored.rules.includes(rule));
       lines.push("Score: " + (rules.length ? rules : scored.rules.slice(0, 2)).map((rule) => `${RULES[rule] ?? rule} ${scored.scores.laptop[rule].toFixed(1)}`).join(", "));
@@ -179,7 +193,7 @@ export function tabs(feed) {
   const live = (state) => ({
     rows: [
       chordBox(),
-      heading("Chord Notes"),
+      notesHeading(),
       keyboard(),
       timelineHeading(),
       timeline(),
@@ -350,7 +364,7 @@ export function tabs(feed) {
   // the help says and the box asks before it is done. Enter on the marked one only has the app check it: the
   // app sends nothing where the program is already there. The mark is what the app saw last, so that box says
   // what happens if it has changed. The app tells of the flashing as it tells of a model being sent. The
-  // times are those measured on 2026-12-03: 0.9 minutes for the main program, 0.5 for the streaming one.
+  // times are those measured on the board: 0.9 minutes for the main program, 0.5 for the streaming one.
   const programList = () => {
     const notice = h("div", "notice");
     const say = (s) => { notice.textContent = s.deploy.running ? sendingLine(s) : s.board.connected ? "The program marked is the one the Daisy Pod runs. Enter on the other flashes the Daisy Pod with it." : `${s.board.why} No program is marked.`; };
@@ -438,6 +452,22 @@ export function tabs(feed) {
     }),
     { ...action({ label: "Save This Session's Chords (.lab)", help: "Downloads the chords named in this session, with their times, as a .lab file. It holds the last 400 chords at most." }), enter: saveChords }
   ];
+  // The decoder's two settings, which the Daisy Pod has its two knobs for. They can be moved while the laptop
+  // listens: the next window has them.
+  const turn = ({ label, key, what, up, down }) => slider({
+    label,
+    reach: 5,
+    read: (s) => s.decoder?.[key] ?? 0,
+    write: set(key),
+    locked: noDecoder,
+    help: (s) => `${what} Turned up, ${up} Turned down, ${down}` + (noDecoder(s) ? `\n${noDecoder(s)}` : " At 0 the chords are those of a recording. The laptop's next window has it, also while it listens.")
+  });
+  const decoder = [
+    blank(),
+    heading("Decoder"),
+    turn({ label: "Changes", key: "change", what: "How readily the chord changes: the decoder's change penalty.", up: "a new chord needs less of a lead to take over, so the name follows the sound more closely and flickers more.", down: "a chord is held longer." }),
+    turn({ label: "Sevenths", key: "seventh", what: "How readily a seventh is named: the decoder's seventh bonus.", up: "a seventh chord wins when it fits nearly as well as the triad.", down: "triads win." })
+  ];
   // The program is offered where the app can put the streaming program on the Daisy Pod: where its files are
   const tools = (state) => ({
     rows: [
@@ -445,7 +475,8 @@ export function tabs(feed) {
       rule(),
       picker,
       ...(state.stream.board ? [programs] : []),
-      ...commands
+      ...commands,
+      ...decoder
     ]
   });
 

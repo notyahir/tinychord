@@ -14,7 +14,7 @@ not show that the app can get there: after a change to feed.js or server.py, loo
 The mouse page (classic.html) asks the same /api/. Its states are fewer, and name what to click in place of
 keys. The typefaces it asks Google for are not fetched, so its pictures show the ones it falls back on.
 
-When server.py's answers change, change the answers here the same day, or the pictures show a page that no
+When server.py's answers change, change the answers here too, or the pictures show a page that no
 longer exists.
 
 It needs the playwright package (pip install playwright) and Google Chrome. It writes PNG files and nothing
@@ -48,20 +48,27 @@ def rows(labels): return [[round(2.4 * i, 1), round(2.4 * (i + 1), 1), label] fo
 # window may still change.
 def session(now="D:min7", **changed):
     return {"running": True, "source": "daisy", "where": "the Daisy Pod's line input", "window": 5, "rows": rows(CHORDS[:15]), "tail": [[36.0, 40.8, now]], "now": now,
-            "settled": 36.0, "heard": 40.8, "level": 0.11, "took": 1.61, "work": 1.6, "age": 0.4, "windows": 25, "note": "", "check": None, "error": "", "saved": None, "streaming": False} | changed
+            "settled": 36.0, "heard": 40.8, "level": 0.11, "took": 1.61, "work": 1.6, "age": 0.4, "windows": 25, "note": "", "check": None, "error": "", "saved": None, "streaming": False,
+            "change": 0, "seventh": 0, "pod": {"change": 0, "seventh": 0}} | changed
 
 
 # What it answers while the Daisy runs the streaming program: no windows, a step for every 92.9 ms of sound, and
 # a chord that is final when it comes, so `tail` is the chord on show and `windows` counts steps. `work`, the
 # Daisy's own time for a step, comes only as the session ends.
 def stream(now="D:min7", **changed):
-    return session(now) | {"where": "the Daisy Pod's line input, streaming", "window": 2048 / 22050, "took": 2048 / 22050, "work": 0.0, "windows": 439, "streaming": True} | changed
+    return session(now) | {"where": "the Daisy Pod's line input, streaming", "window": 2048 / 22050, "took": 2048 / 22050, "work": 0.0, "windows": 439, "streaming": True, "pod": None} | changed
 
 
 # And while this laptop streams a sound input of its own: the same steps, and the time for a step said with
 # every second.
 def laptop_stream(now="D:min7", **changed):
     return stream(now) | {"source": "laptop", "where": "MacBook Pro Microphone, streaming", "work": 0.00021} | changed
+
+
+# And while this laptop names the windows of a sound input of its own, twice a second. `turned` is where the
+# decoder's two settings stand.
+def laptop(now="D:min7", turned=(0, 0), **changed):
+    return session(now) | {"source": "laptop", "where": "MacBook Pro Microphone", "window": 20, "took": 0.21, "work": 0.21, "windows": 96, "change": turned[0], "seventh": turned[1], "pod": None} | changed
 
 
 # The streaming there is: its model, whether this laptop can stream, whether the streaming program can be put on
@@ -97,6 +104,10 @@ RECORDING = {"id": "a", "name": RECORDINGS[0]["name"], "seconds": 192.0, "model"
 # A live session that this laptop streamed, and that was kept
 STREAMED = STREAM_MODEL | {"id": "b", "name": RECORDINGS[1]["name"], "seconds": 63.0, "clip_seconds": 2048 / 22050, "rows": rows(CHORDS), "board": None, "reference": None,
                            "live": "Named live from MacBook Pro Microphone, streaming, a step every 92.9 ms, by the streaming program's code on the laptop."}
+# A live session that this laptop named in windows, with the decoder's two settings off the middle, and that was kept
+TURNED = {"id": "b", "name": RECORDINGS[1]["name"], "seconds": 63.0, "model": "distilled_every4", "model_mb": 6.375, "clip_seconds": 20.0, "rows": rows(CHORDS), "board": None,
+          "reference": None, "knobs": [[2, -3]], "live": "Named live from MacBook Pro Microphone, in windows of 20 s, by the Daisy Pod's code on the laptop. "
+          "The decoder's two settings were at +2 for chord changes and -3 for sevenths, of -5 to +5."}
 
 # A recording's sound, for the page to play: silence, as long as the recording.
 def silence(seconds):
@@ -110,7 +121,7 @@ def silence(seconds):
 # What the app answers under /api/ when nothing is going on. None: the app has not answered yet.
 ANSWERS = {
     "status": STATUS,
-    "live": {"running": False, "rows": [], "tail": [], "now": ""},
+    "live": {"running": False, "rows": [], "tail": [], "now": "", "change": 0, "seventh": 0},
     "recordings": RECORDINGS,
     "recording": RECORDING,
     "models": {"models": MODELS, "deploy": {"running": False}},
@@ -130,8 +141,9 @@ STREAM_FIRST = {"status": NO_BOARD["status"] | {"stream": STREAM | {"default": T
 NO_STREAM = {"status": STATUS | {"stream": STREAM | {"model_mb": None, "laptop": False, "board": False}}}
 # The Daisy runs the streaming program all the same: the app cannot say how large its model is
 NO_FILE = {"status": STREAMING["status"] | {"board": STREAMING["status"]["board"] | {"model_mb": None}, "stream": NO_STREAM["status"]["stream"]}}
-# An app started before 2026-12-03: it says nothing of streaming, and names one model
-OLD_APP = {"status": {key: value for key, value in STATUS.items() if key != "stream"} | {"board": {"connected": True, "busy": False, "why": "", "streaming": False}}}
+# An app that was started with older server code: it says nothing of streaming or of the decoder's two settings, and names one model
+OLD_APP = {"status": {key: value for key, value in STATUS.items() if key != "stream"} | {"board": {"connected": True, "busy": False, "why": "", "streaming": False}},
+           "live": {"running": False, "rows": [], "tail": [], "now": ""}}
 SENDING = {"running": True, "name": MODELS[1]["name"], "stage": "Asking the Daisy Pod what it holds"}
 SENT = {"model": MODELS[1]["name"], "model_mb": MODELS[1]["mb"]}  # and once it is there
 PUTTING = {"running": True, "name": "the streaming program", "stage": "Sending the streaming model"}
@@ -219,6 +231,24 @@ STATES = {
     "program_refused": ({"live": session(), "program": {"error": "Stop listening first."}}, "ArrowLeft ArrowDown Enter ArrowDown Enter Enter"),
     "tools_no_stream": (NO_STREAM, "ArrowLeft"),
     "old_app": (OLD_APP, "ArrowLeft"),
+    # The decoder's two settings, the last two items of Tools: one press up from its first
+    "decoder": (NO_BOARD, "ArrowLeft ArrowUp ArrowUp"),
+    "decoder_turned": (NO_BOARD | {"live": laptop(turned=(2, -3))}, "ArrowLeft ArrowUp"),  # moved while the laptop listens
+    "decoder_values": (NO_BOARD | {"live": laptop(turned=(2, -3))}, "ArrowLeft ArrowUp ArrowUp Enter"),
+    "decoder_daisy": ({}, "ArrowLeft ArrowUp ArrowUp"),  # the Daisy Pod names the chords: the help says where its own knobs are. The longest help
+    "decoder_refused": ({}, "ArrowLeft ArrowUp Enter"),  # and a try to move one says it in a box
+    "decoder_pod": ({"live": session(pod={"change": 2, "seventh": -3})}, "ArrowLeft ArrowUp ArrowUp"),  # while it listens the sliders show where its knobs stand
+    "decoder_no_screen": ({"live": session(pod={"why": "no screen"})}, "ArrowLeft ArrowUp Enter"),  # a Daisy Pod that does not read its knobs says why
+    "decoder_older_program": ({"live": session(pod={"why": "older program"})}, "ArrowLeft ArrowUp Enter"),
+    "decoder_older_app": ({"live": {key: value for key, value in session().items() if key != "pod"}}, "ArrowLeft ArrowUp Enter"),  # an app started before it read them
+    "decoder_streaming": (STREAM_FIRST, "ArrowLeft ArrowUp"),
+    "decoder_old_app": (OLD_APP, "ArrowLeft ArrowUp Enter"),
+    "chart_turned": ({"recording": TURNED}, "ArrowRight ArrowDown Enter"),  # a kept session says where they stood
+    "chart_moved": ({"recording": TURNED | {"knobs": [[0, 0], [2, -3]]}}, "ArrowRight ArrowDown Enter"),
+    "live_turned": (NO_BOARD | {"live": laptop(turned=(2, -3))}, ""),  # Live says where they stand
+    "live_laptop": (NO_BOARD | {"live": laptop()}, ""),  # also while both are in the middle
+    "live_pod": ({"live": session(pod={"change": 2, "seventh": -3})}, ""),  # the Daisy Pod names the chords: its own two knobs
+    "live_pod_unread": ({"live": session(pod={"why": "no screen"})}, ""),  # it does not read them: Live says nothing of them
     # Q closes the side pane
     "full": ({"live": session()}, "q"),
     "full_long": ({"live": session("Ab:min7(b9,#11,b13)/b7")}, "q"),
@@ -229,6 +259,8 @@ STATES = {
     "full_silence": ({"live": session("N", level=0.0, note="quiet")}, "q"),
     "full_streaming": (STREAMING | {"live": stream()}, "q"),
     "full_streaming_system": (STREAMING | {"live": stream()}, "q ArrowRight ArrowRight"),
+    "full_live_turned": (NO_BOARD | {"live": laptop(turned=(5, 5))}, "q"),
+    "full_decoder": (NO_BOARD, "q ArrowLeft ArrowUp"),
 }
 
 # The mouse page's states: (the answers that differ, what to click once the page is up), and its looks, which

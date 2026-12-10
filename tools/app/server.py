@@ -16,12 +16,16 @@ its own line input and names the chords of window after window by itself (RunLiv
 window about twice a second. A chord is settled once it has passed the middle of a window; the next window
 may still change what is newer. Stopping the Daisy fetches its last window's sound and runs it on the laptop
 as a check. A laptop session can be kept as a recording.
-If the Daisy runs the streaming program instead (firmware/stream_live, built in tinychord_work), board_with
+The decoder's two settings that the Daisy Pod has knobs for (`knobs`: how readily the chord changes, how readily a
+seventh is named) act on a laptop session's windows, from the next window on. /api/live/knobs sets them, and
+/api/live says where they stand. A Daisy that names the chords reads its own two knobs for each window and
+says where they stand (`pod` in /api/live): the app's two are not sent to it. Files and streaming use neither.
+If the Daisy runs the streaming program instead (firmware/stream_live), board_with
 (chords_of.py) tells so from its answer, and the app only reads its lines: a chord each time the one shown changes,
 final when it comes, a step every 92.9 ms, and once a second the time, the steps, the input's loudest sample and any
-sound lost. A board that was reset is sent its model first (models/stream_0.17_8bit, a local copy: models/ is not in
-git). With --stream, or "stream" in the request that starts it, a laptop session runs that same chain on the laptop
-in place of windows (stream_laptop, built from tinychord_work on first use), and is read the same way.
+sound lost. A board that was reset is sent its model first (models/stream_0.17_8bit). With --stream, or "stream" in
+the request that starts it, a laptop session runs that same chain on the laptop in place of windows
+(tools/laptop/stream_laptop.cpp, built on first use), and is read the same way.
 
 Recording. An audio file is cut into clips and run through the board's code on the laptop and, if the Daisy
 is plugged in and holds the model, on the Daisy too, clip by clip, as tools/app/chords_of.py does. A Daisy that runs
@@ -64,14 +68,13 @@ from board.board_check import (FRAMES_PER_SECOND, MAX_KEYS, SHOWN, asked_for, au
                          keys_needed, per_frame, read_answer, run_on_board_patiently, run_on_laptop)
 from app.chords_live import chords_in, inputs
 from app.chords_of import ATTENTION, POOL, STREAMING, board_with, network_bytes
-from paths import WORK
 from score.evaluate import ALL_BINS, HOP, REPO, SAMPLE_RATE, board_audio, build_frontend, build_runner, data_of, frame_step, frames_in, read_lab, write_lab
 
 HERE = Path(__file__).absolute().parent / "page"
 OWN = REPO / "eval/own"
-STREAM_MODEL = REPO / "models/stream_0.17_8bit/data.bin"  # what the streaming program is sent after a reset (a local copy: this model is not in git)
-STREAM_PROGRAM = WORK / "firmware/stream_live"  # the streaming program, flashed by put_streaming
-STREAM_LAPTOP = WORK / "stream/cpp/stream_laptop.cpp"  # its live chain, built for the laptop by built_stream
+STREAM_MODEL = REPO / "models/stream_0.17_8bit/data.bin"  # the streaming model: what the streaming program is sent after a reset
+STREAM_PROGRAM = REPO / "firmware/stream_live"  # the streaming program, flashed by put_streaming
+STREAM_LAPTOP = REPO / "tools/laptop/stream_laptop.cpp"  # its live chain, built for the laptop by built_stream
 STREAM_KEYS, STREAM_COST = 54, 15.0  # as the streaming program is built (its Makefile), so that the laptop names the chords the board would
 STEP = 4 * HOP / SAMPLE_RATE  # s of sound in one step of the streaming chain: it reads every 4th frame
 KINDS = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -82,6 +85,9 @@ programs = {}  # the laptop programs, built once: "runner" and "frontend", and "
 jobs = {}  # recordings being worked on or just finished, by id
 deploy = {"running": False}  # the model being sent to the Daisy, or what came of the last one
 settings = argparse.Namespace()
+# The positions of the Daisy Pod's two knobs, -5 to 5, for the windows of a laptop session: how readily the decoder
+# changes the chord, and how readily it names a seventh (firmware/common/chord_knobs.h). 0 is what every clip has.
+knobs = {"change": 0, "seventh": 0}
 on_board = {"streaming": False}  # whether the Daisy runs the streaming program, as last seen
 
 
@@ -98,8 +104,8 @@ def built():
     return programs["runner"], programs["frontend"]
 
 
-# The streaming program's live chain built for the laptop (stream_laptop.cpp, in tinychord_work beside the streaming
-# program, on the board's code in firmware/common), made on first use and kept while the app runs.
+# The streaming program's live chain built for the laptop (tools/laptop/stream_laptop.cpp, on the board's code in
+# firmware/common), made on first use and kept while the app runs.
 def built_stream():
     if "stream" not in programs:
         for needed in (STREAM_LAPTOP, STREAM_MODEL):
@@ -151,6 +157,7 @@ class Live:
         self.shown, self.since, self.loud = None, 0.0, 0.0
         self.level, self.took, self.heard, self.at = 0.0, 0.0, 0.0, 0.0
         self.note, self.check, self.error, self.work = "", None, "", 0.0
+        self.pod = None  # what a Daisy Pod that names the chords says of its two knobs: their positions, or why it does not read them
         self.running, self.asked_stop, self.windows, self.saved = True, False, 0, None
         self.thread = threading.Thread(target=self.run, daemon=True)
         self.thread.start()
@@ -172,7 +179,7 @@ class Live:
         now = self.tail[-1][2] if self.tail else self.rows[-1][2] if self.rows else ""
         return {"running": self.running, "source": self.source, "where": self.where, "window": self.window, "rows": self.rows[-400:], "tail": self.tail, "now": now,
                 "settled": self.settled, "heard": self.heard, "level": self.level, "took": self.took, "work": self.work, "age": time.time() - self.at if self.at else 0.0,
-                "windows": self.windows, "note": self.note, "check": self.check, "error": self.error, "saved": self.saved, "streaming": self.streaming}
+                "windows": self.windows, "note": self.note, "check": self.check, "error": self.error, "saved": self.saved, "streaming": self.streaming, "pod": self.pod}
 
     # One line of a streaming run, from the streaming program on the board or from stream_laptop on this laptop, which
     # print alike: "chord <s> <name>" each time the chord shown changes, final when it comes, and once a second "live
@@ -222,7 +229,8 @@ class Live:
 
 
 class DaisyLive(Live):
-    """The Daisy listens to its own line input and names the chords itself; this only reads what it prints."""
+    """The Daisy listens to its own line input and names the chords itself; this only reads what it prints.
+    Its two knobs set the decoder for each window, and it says their positions with the window (`pod`)."""
 
     def listen(self):
         data = model_data(settings.model)
@@ -247,9 +255,13 @@ class DaisyLive(Live):
                         lines = block.decode(errors="replace").splitlines()
                         refused = [line for line in lines if line.startswith("clip refused")]
                         if refused: raise SystemExit("The Daisy Pod says: " + refused[0])
+                        if any(line.startswith("knobs not read") for line in lines): self.pod = {"why": "no screen"}
                         began = [line for line in lines if line.startswith("live window ends")]
                         if began:
                             answer, words = read_answer(lines), began[0].split()
+                            answer["knobs"] = turned = next(((int(line.split()[2]), int(line.split()[4])) for line in lines if line.startswith("knobs change")), None)
+                            if turned: self.pod = {"change": turned[0], "seventh": turned[1]}
+                            elif self.pod is None: self.pod = {"why": "older program"}  # a program from before it read them for the laptop
                             answer["quiet"] = any(line.startswith("live quiet") for line in lines)
                             end, length = int(words[5].rstrip(",")) / SAMPLE_RATE, answer["frames"] / FRAMES_PER_SECOND
                             self.level = float(words[-1])
@@ -268,14 +280,14 @@ class DaisyLive(Live):
                     runner, frontend = built()
                     with tempfile.TemporaryDirectory() as folder:
                         clip, _ = features_on_laptop(frontend, heard, folder, step)
-                        chords, _, _, prints = run_on_laptop(runner, data, clip, POOL, ATTENTION, folder, 1)
+                        chords, _, _, prints = run_on_laptop(runner, data, clip, POOL, ATTENTION, folder, 1, False, *(last["knobs"] or (0, 0)))
                     intact = last["fingerprint"] == fingerprint(np.ascontiguousarray(clip[::step]).tobytes()) and last.get("audio_fingerprint") == fingerprint(heard.tobytes())
                     same = count if last["quiet"] else sum(a == b for a, b in zip(per_frame(chords, count), per_frame(last["chords"], count)))
                     self.check = {"same": same, "frames": count, "intact": intact, "quiet": last["quiet"], "differ": "nowhere" if last["quiet"] else first_difference(prints, last["prints"])}
             finally: os.close(port)
 
 
-    # The board runs the streaming program instead (firmware/stream_live, kept in tinychord_work for now): a step
+    # The board runs the streaming program instead (firmware/stream_live): a step
     # every 92.9 ms, each frame read through the network once, and a line each time the chord shown changes, which is
     # final when it comes (stream_line reads them). Its model lives in the board's SDRAM, so after a reset it is sent
     # again first (stream_model_onto).
@@ -318,6 +330,7 @@ class LaptopLive(Live):
 
     def __init__(self, source, window, where, command):
         self.command, self.sound, self.count = command, np.zeros(0, dtype=np.int16), 0
+        self.turned = set()  # the positions of the two knobs that its windows were decoded with
         self.lock = threading.Lock()  # sound and count change together: whoever reads both holds this
         super().__init__(source, window, where)
 
@@ -366,7 +379,9 @@ class LaptopLive(Live):
                     self.level = float(abs(samples[-SAMPLE_RATE // 2:].astype(np.int32)).max()) / 32768
                     if self.level >= 0.003: silent_since = time.time()
                     self.note = SILENT if time.time() - silent_since > 4 else ""
-                    names, _ = chords_in(samples, folder, runner, frontend, data, 1)
+                    turned = (knobs["change"], knobs["seventh"])
+                    self.turned.add(turned)
+                    names, _ = chords_in(samples, folder, runner, frontend, data, 1, *turned)
                     end, length = count / SAMPLE_RATE, len(names) / FRAMES_PER_SECOND
                     self.take([(end - length + a, end - length + b, label) for a, b, label in from_frames(names, 0.0)], end - length, end)
                     self.took = self.work = time.time() - began
@@ -401,10 +416,18 @@ class LaptopLive(Live):
                f"in windows of {self.window:g} s, by the Daisy Pod's code on the laptop")
         result = {"id": folder.name, "name": name, "created": time.time(), "seconds": len(heard) / SAMPLE_RATE, "model": model, "model_mb": network_bytes(data) / 1e6,
                   "clip_seconds": self.window, "shifts": 1, "rows": rows, "laptop_seconds": None, "board": None, "reference": None, "audio": str(folder / "audio.wav"),
-                  "live": f"Named live from {self.where}, {how}.", **peaks_of(heard)}
+                  "live": f"Named live from {self.where}, {how}.{self.turned_how()}", "knobs": sorted(self.turned), **peaks_of(heard)}
         (folder / "result.json").write_text(json.dumps(result))
         self.saved = folder.name
         return folder.name
+
+    # What a kept session says of the two knobs: nothing if every window had them at 0. Its "knobs" are the positions
+    # its windows had, each as [change, seventh].
+    def turned_how(self):
+        if self.turned <= {(0, 0)}: return ""
+        if len(self.turned) > 1: return " The decoder's two settings, chord changes and sevenths, were moved during it."
+        (change, seventh), = self.turned
+        return f" The decoder's two settings were at {change:+d} for chord changes and {seventh:+d} for sevenths, of -5 to +5."
 
 
 class LaptopStream(LaptopLive):
@@ -557,6 +580,7 @@ def analyze(job):
                 if board is not None: scores["board"] = score(reference, from_frames(board, 0.0))
                 result["reference"] = {"name": job["reference_name"], "rows": reference, "rules": SHOWN,
                                        "scores": {machine: {rule: 100 * found.get(rule, float("nan")) for rule in SHOWN} for machine, found in scores.items()}}
+            except ModuleNotFoundError: result["reference_error"] = "Not scored: that needs the scorer of the thesis repository (TINYCHORD_THESIS in docs/setup.md)."
             except (Exception, SystemExit) as wrong: result["reference_error"] = f"Not scored: {type(wrong).__name__}: {wrong}"
         (folder / "result.json").write_text(json.dumps(result))
         job.update(stage="Done", done=True, result=result)
@@ -613,15 +637,14 @@ def deploy_state():
 # Runs tools/flash.sh as it is run by hand. For the main program with a model file: DATA=models/<name>/data.bin
 # tools/flash.sh chordformer 30. That sends the model if the board does not have this file, flashes the program
 # again, and listens for 30 s while the board checks itself against PyTorch's answer for the test clip inside the
-# model file. For the streaming program: tinychord_work/tools/flash.sh stream_live 8, the same script reached from
-# there, so that it finds that folder's firmware/. Leaves its progress in `deploy` and returns what the script said,
-# and its last lines.
+# model file. For the streaming program: tools/flash.sh stream_live 8, with no model file, as that program takes its
+# model over USB once it runs. Leaves its progress in `deploy` and returns what the script said, and its last lines.
 # The script gets a process group of its own, so that Ctrl-C in the app's terminal does not cut a transfer:
 # a cut one leaves half a model on the board. It does not get a session of its own: started that way it is
 # killed by a hang-up signal the moment the board leaves its port to restart.
-def flash(program, data=None, folder=REPO, seconds=30):
+def flash(program, data=None, seconds=30):
     environment = dict(os.environ, DATA=str(data.resolve())) if data is not None else {name: value for name, value in os.environ.items() if name != "DATA"}
-    script = subprocess.Popen([str(folder / "tools/flash.sh"), program, str(seconds)], env=environment, stdin=subprocess.DEVNULL,
+    script = subprocess.Popen([str(REPO / "tools/flash.sh"), program, str(seconds)], env=environment, stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, preexec_fn=os.setpgrp)
     deploy["script"], text, lines = script, "", []
     while True:
@@ -675,7 +698,7 @@ def send_model(name):
                                 + (f"The Daisy Pod's own check, {check[-1]}." if check else "The Daisy Pod printed no check of itself in 30 s."))
 
 
-# Puts the streaming program on the Daisy (firmware/stream_live, from tinychord_work), then sends it its model, which it
+# Puts the streaming program on the Daisy (firmware/stream_live), then sends it its model, which it
 # keeps in SDRAM. A Daisy that runs it already is only sent its model, if it has none. Runs in its own thread
 # (deploying) and leaves its progress and then its result in `deploy`.
 def put_streaming():
@@ -686,7 +709,7 @@ def put_streaming():
         if why != STREAMING:
             if port is not None: os.close(port)  # the main program, with the app's model: there is no reason then
             elif not may_flash(why): raise SystemExit(f"The streaming program was not put on the Daisy Pod: {why}.")
-            text, ended = flash("stream_live", folder=WORK, seconds=8)
+            text, ended = flash("stream_live", seconds=8)
             if "Flashed stream_live." not in text: raise SystemExit(ended)
             deploy["stage"] = "Sending the streaming model"
             port, after = seen(*board_with(model_data(settings.model), streaming=True))
@@ -802,7 +825,7 @@ class Handler(BaseHTTPRequestHandler):
             board["model_mb"] = (stream["model_mb"] if board["streaming"] else network_bytes(data) / 1e6) if board["connected"] else None
             return self.send({"model": settings.model, "model_mb": network_bytes(data) / 1e6,
                               "step": frame_step(data), "board": board, "stream": stream, "inputs": inputs(), "start": settings.start})
-        if url.path == "/api/live": return self.send(live.state() if live is not None else {"running": False, "rows": [], "tail": [], "now": ""})
+        if url.path == "/api/live": return self.send((live.state() if live is not None else {"running": False, "rows": [], "tail": [], "now": ""}) | knobs)
         if url.path == "/api/recordings": return self.send(recordings())
         if url.path == "/api/models": return self.send({"models": models(), "deploy": deploy_state()})
         if url.path == "/api/deploy": return self.send(deploy_state())
@@ -839,6 +862,10 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/live/keep":
             kept = live.keep() if isinstance(live, LaptopLive) else None
             return self.send({"id": kept} if kept else {"error": "There is no finished laptop session to keep."})
+        if url.path == "/api/live/knobs":  # {"change": n} or {"seventh": n}, or both: a laptop session's next window has them
+            for name, position in json.loads(sent or b"{}").items():
+                if name in knobs: knobs[name] = max(-5, min(5, int(position)))
+            return self.send(knobs)
         if url.path == "/api/model": return self.send(start_model(json.loads(sent or b"{}").get("name", "")))
         if url.path == "/api/program": return self.send(start_program(json.loads(sent or b"{}").get("program", "")))
         if url.path == "/api/upload":  # the sound of a file dropped onto the page; a reference's chords may follow
