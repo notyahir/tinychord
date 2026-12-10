@@ -17,12 +17,13 @@ import ctypes
 import glob
 import os
 import platform
+import re
 import struct
 import sys
 import time
 from pathlib import Path
 
-# The libusb on this Mac is the one dfu-util is linked to (otool -L $(which dfu-util)), an Intel library.
+# The libusb here is the one our dfu-util is linked to (otool -L $(which dfu-util)), an Intel Homebrew library.
 # So this script runs as an Intel program, as dfu-util does, and starts itself again that way if it was
 # started otherwise.
 LIBUSB = "/usr/local/opt/libusb/lib/libusb-1.0.0.dylib"
@@ -69,7 +70,8 @@ def open_board():
                 go_idle()
                 return
             usb.libusb_close(board)
-        ports = glob.glob("/dev/cu.usbmodem*")
+        ports = sorted(glob.glob("/dev/cu.usbmodem*"))
+        ports = [port for port in ports if re.fullmatch(r"/dev/cu\.usbmodem[0-9A-F]{12}\d", port)] or ports  # a Daisy's port is named after its chip's serial number; a debug probe's is not
         if ports and not asked:
             os.system(f"printf 'tinychord:flash' > {ports[0]}")  # the shell's plain write, as in tools/flash.sh: opened and closed at once without blocking, the words did not arrive
             asked = True

@@ -14,8 +14,12 @@ root="$(dirname "$0")/../firmware"
 # Print a message and stop.
 fail() { echo "flash.sh: $1" >&2; exit 1; }
 
-# Print the board's serial port, or nothing while it is absent.
-serial_port() { ls /dev/cu.usbmodem* 2>/dev/null | head -1; }
+# Print the board's serial port, or nothing while it is absent. A Daisy's port is named after its
+# chip's serial number, 12 hex digits and one more digit. Another serial device on USB (a debug
+# probe) is named otherwise, and is passed over when a port with a Daisy's name is there.
+serial_port() {
+    ls /dev/cu.usbmodem* 2>/dev/null | grep -E 'usbmodem[0-9A-F]{12}[0-9]$' | head -1 | grep . || ls /dev/cu.usbmodem* 2>/dev/null | head -1
+}
 
 # True once dfu-util itself can see the loader this flash needs.
 board_in_flash_mode() { dfu-util -l 2>/dev/null | grep "Found DFU" | grep -q "$address"; }

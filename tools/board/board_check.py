@@ -31,6 +31,7 @@ Options:
 import argparse
 import glob
 import os
+import re
 import select
 import struct
 import subprocess
@@ -70,15 +71,36 @@ def keys_needed(frames, step, pool):
     return -(-(-(-frames // step)) // pool)
 
 
-# Opens the board's serial port so that bytes pass through unchanged in both directions.
-def open_board():
+# The serial ports a Daisy can be on. A Daisy's port is named after its chip's serial number: 12 hex digits and one
+# more digit. Another serial device on USB, a debug probe for one, is named otherwise, and is left out when a port
+# with a Daisy's name is there.
+def board_ports():
     ports = sorted(glob.glob("/dev/cu.usbmodem*"))
+    return [port for port in ports if re.fullmatch(r"/dev/cu\.usbmodem[0-9A-F]{12}\d", port)] or ports
+
+
+# Opens the board's serial port so that bytes pass through unchanged in both directions, and waits until the board
+# serves the laptop. A board that nobody asked for anything names live chords by itself. It ends that when a program
+# opens its port, after the window it is on, and prints nothing until then. So a stop is sent first: its answer,
+# "clip done", comes once the board serves the laptop, at once from one that already does. What the board printed
+# up to there is dropped. A board that does not answer is returned as it is, and the caller finds that out.
+def open_board(patience=20):
+    ports = board_ports()
     if not ports: sys.exit("no board found. Plug in the Daisy running firmware/chordformer.")
     port = os.open(ports[0], os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
     settings = termios.tcgetattr(port)
     settings[0] = settings[1] = settings[3] = 0  # no translation, no flow-control characters, no echo
     settings[2] = termios.CS8 | termios.CREAD | termios.CLOCAL
     termios.tcsetattr(port, termios.TCSANOW, settings)
+    os.write(port, b"tinychord:stop")
+    text, started = b"", time.monotonic()
+    while b"clip done" not in text and time.monotonic() - started < patience:
+        if select.select([port], [], [], 0.5)[0]:
+            try: text += os.read(port, 65536)
+            except BlockingIOError: pass
+    while select.select([port], [], [], 0.2)[0]:  # the rest of that answer, and of a live window a cut-off run left going
+        try: os.read(port, 65536)
+        except BlockingIOError: break
     return port
 
 
@@ -187,7 +209,7 @@ def open_board_again(old_port):
     except OSError: pass
     time.sleep(20)
     for _ in range(60):
-        if glob.glob("/dev/cu.usbmodem*"): break
+        if board_ports(): break
         time.sleep(5)
     port = open_board()
     while select.select([port], [], [], 2.0)[0]:
@@ -249,10 +271,11 @@ def features_on_laptop(frontend, samples, folder, step=1):
 
 # Runs one clip through the laptop build of the board's code. Returns its chords, the network's and the
 # decoder's milliseconds, and its stage fingerprints.
-def run_on_laptop(runner, data, features, pool, attention, folder, shifts=1, tuning=False):
+def run_on_laptop(runner, data, features, pool, attention, folder, shifts=1, tuning=False, change=0, seventh=0):
     feature_file, lab = Path(folder) / "clip.f32", Path(folder) / "clip.lab"
     features.tofile(feature_file)
-    printed = subprocess.run([runner, str(data), str(feature_file), str(len(features)), str(lab), "0", str(pool), attention, str(shifts), "1" if tuning else "0"], check=True, capture_output=True, text=True).stdout.split()
+    turned = ["-", "-", str(change), str(seventh)] if change or seventh else []  # the Pod's two knobs, where a live window had them off the middle
+    printed = subprocess.run([runner, str(data), str(feature_file), str(len(features)), str(lab), "0", str(pool), attention, str(shifts), "1" if tuning else "0", *turned], check=True, capture_output=True, text=True).stdout.split()
     return read_lab(lab), float(printed[1]), float(printed[4]), printed[printed.index("prints") + 1:][:len(STAGES)]
 
 
