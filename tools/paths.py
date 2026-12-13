@@ -1,7 +1,7 @@
 """Where this machine keeps what TinyChord reads but does not hold.
 
 Two folders and one file, each looked for beside this repository unless a variable names another place:
-  TINYCHORD_THESIS     audio_chord_recognition: the scorer, and the audio and labels of JSIR and iReal
+  TINYCHORD_THESIS     thesis: the scorer, and the audio and labels of JSIR and iReal
   TINYCHORD_RELEASED   ChordFormer as released: its five released copies and its source
   TINYCHORD_TEST_CLIP  a few seconds of audio that tools/make_models/export_model.py puts in every model file as its test clip
 None of them is ever written to. The app, the board's programs and the TinyChord models in git need none of
@@ -14,7 +14,7 @@ from pathlib import Path
 # link, so a second folder that reaches these tools through links keeps its own models and results.
 REPO = Path(__file__).absolute().parent.parent
 BESIDE = Path(__file__).resolve().parent.parent.parent
-THESIS = Path(os.environ.get("TINYCHORD_THESIS", BESIDE / "audio_chord_recognition"))
-RELEASED = Path(os.environ.get("TINYCHORD_RELEASED", BESIDE / "harmony_analysis/ai_experiments/ireal_validation/models"))
+THESIS = Path(os.environ.get("TINYCHORD_THESIS", BESIDE / "thesis"))
+RELEASED = Path(os.environ.get("TINYCHORD_RELEASED", BESIDE / "models"))
 SOURCE = RELEASED / "runtime_src/chordformer"
-TEST_CLIP = Path(os.environ.get("TINYCHORD_TEST_CLIP", RELEASED.parent / "runs/medium_jazz_1_full_first4_v1/input_excerpt.wav"))
+TEST_CLIP = Path(os.environ.get("TINYCHORD_TEST_CLIP", RELEASED / "test_clip/input_excerpt.wav"))

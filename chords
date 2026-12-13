@@ -21,7 +21,7 @@
 # environment if it is beside this repository, else python3 if it has the app's packages.
 here="$(cd "$(dirname "$0")" && pwd -P)"
 python="${TINYCHORD_PYTHON:-$here/.venv/bin/python}"
-[ -x "$python" ] || python="$here/../harmony_analysis/ai_experiments/ireal_validation/models/envs/chordformer/bin/python"
+[ -x "$python" ] || python="$here/../models/envs/chordformer/bin/python"
 if [ ! -x "$python" ]; then
     python=python3
     if [ "$1" != "--setup" ] && ! python3 -c "import numpy, soundfile" 2>/dev/null; then
