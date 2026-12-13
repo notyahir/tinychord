@@ -6,6 +6,7 @@ Everything here runs on the laptop. Each folder is one task. Run a tool from the
 |---|---|
 | `flash.sh` | Builds a program, sends it and a model to the board, and shows what the board prints |
 | `setup.sh` | `./chords --setup`: makes `.venv` with the packages the app needs, checks the compiler and ffmpeg, and has the model name a test chord |
+| `reproduce.py` | `./reproduce`: has every model in git name the chords of a test sound on the laptop, and works out the README's tables of scores again from the results files in `eval/results/` |
 | `paths.py` | Where this machine keeps what the repository reads but does not hold: the thesis repository (the scorer, JSIR and iReal), ChordFormer as released, and the test clip that goes into every model file |
 
 ## `make_models/`: make a model file

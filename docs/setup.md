@@ -7,8 +7,9 @@ What you want decides what you need:
 | To | You need |
 |---|---|
 | Open the app and name the chords of a sound file or of the laptop's sound input | This repository, Python 3.11, ffmpeg and a C++ compiler. No board |
+| Reproduce the results: run every model in git on a test sound, and work out the README's tables of scores again | The same. One command, `./reproduce` |
 | Run it on a Daisy Pod | The above, a Daisy Pod, and the tools to build and flash its programs |
-| Score a dataset, or make a model | The above, and two folders that do not come with this repository |
+| Score a dataset, or make a model | The above, and two folders that do not come with this repository and are not public |
 
 ## To open the app
 
@@ -77,6 +78,7 @@ Run them from the top of the repository with the Python from step 1, here `$PY` 
 
 | To | Run | Needs |
 |---|---|---|
+| Run every model in git on a test sound, and work out the README's tables of scores again | `./reproduce` | the clone |
 | See what a model file holds | `$PY -I tools/make_models/model_bytes.py distilled_every4` | the clone |
 | Compare two models on a results file | `$PY -I tools/score/compare.py ireal_held clips_80s_pool_4_features_board_attention_16_decode_clip board_distilled_every4 board_distilled_rank32_mrank32_every4_4bit_packed_half` | the clone |
 | Record 20 s from the board's line input and print the chords | `$PY -I tools/board/listen.py --seconds 20` | the board |
@@ -94,7 +96,7 @@ JSIR is our test set. Do not tune on it.
 
 | Needs | Tools |
 |---|---|
-| The clone | The app and the terminal tools on a file or the laptop's sound input, `compare.py`, `model_bytes.py`, `export_frontend.py`, and the laptop programs of `tools/laptop/` by hand (`chord_screen.cpp` also needs libDaisy's fonts) |
+| The clone | The app and the terminal tools on a file or the laptop's sound input, `./reproduce`, `compare.py`, `model_bytes.py`, `export_frontend.py`, and the laptop programs of `tools/laptop/` by hand (`chord_screen.cpp` also needs libDaisy's fonts) |
 | A download | `guitarset_labels.py` (GuitarSet), `tools/app/look.py` (the `playwright` package and Google Chrome) |
 | The board | `flash.sh`, `dfu_send.py`, `listen.py`, `layer_bench.py`, `stream_check.py`, `./chords --live` |
 | The board and the two folders | `board_check.py`, `cable_check.py` |
@@ -103,7 +105,7 @@ JSIR is our test set. Do not tune on it.
 
 ## To score a dataset, or to make models
 
-TinyChord reads two more folders, and never writes to them. Neither comes with this repository. [`tools/paths.py`](../tools/paths.py) looks for each beside the repository unless its variable names another place.
+TinyChord reads two more folders, and never writes to them. Neither comes with this repository, and neither is available publicly. So a clone alone cannot score a dataset or make a model. It can run the app, flash the board, work out the README's tables of scores again (`./reproduce`), and compare models on the results files in git. [`tools/paths.py`](../tools/paths.py) looks for each beside the repository unless its variable names another place.
 
 - `TINYCHORD_THESIS`: the repository of the jazz chord recognition thesis this project builds on. From it the tools read `scorer.py`, the chord labels in `labels/<dataset>/`, and the audio: `data/iRealPro`, `data/JSIR/audio`, `data/osu2017/music` and `renders/ireal_midi`.
 - `TINYCHORD_RELEASED`: ChordFormer as its authors released it. The tools read its five released copies in `checkpoints/chordformer/*.sdict` and its source in `runtime_src/chordformer/`.

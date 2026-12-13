@@ -68,7 +68,7 @@ We report two scores, both the percentage of time that the answer is right.
 | TinyChord-6.4MB-5s | 6.05 million, 8-bit | 6.4 MB | not measured | 0.32 s (live, 1.6 s for a window) | 44.2 | 28.9 |
 | TinyChord-0.68MB-5s | 1.03 million, 4-bit | 0.68 MB | not measured | 0.12 s (0.61 s for a window) | 43.4 | 30.6 |
 | TinyChord-256KB-5s | 0.27 million, 3-bit | 0.23 MB | 254 KB on-chip, no SDRAM | 0.06 s | 38.4 | 24.9 |
-| *Laptop: one released copy of ChordFormer, whole recordings* | *6.05 million, floats* | *24.5 MB* | | | *49.5* | *38.4* |
+| *Laptop: one released copy of ChordFormer, whole recordings* | *6.05 million, 8-bit* | *6.4 MB* | | | *49.5* | *38.4* |
 | *Laptop: the five released copies averaged, whole recordings* | *5 × 6.05 million, floats* | *123 MB* | | | *52.2* | *41.0* |
 
 **Size.** Weights counts the numbers in the big matrices, nearly all of the network. Size is the network as the model file stores it: those weights, and the scales, norms and filters beside them. The file on the board is 0.17 MB larger, because it also holds the 301 chords and a test clip. ChordFormer's weights are 24.5 MB as 32-bit floats, so TinyChord-0.68MB is 36 times smaller and TinyChord-0.17MB 140 times smaller. The memory is measured on the board: one 80-second clip for the 80-second versions. Of that, the network's working memory and the clip's sound and spectrogram take 11.2 MB of SDRAM whatever the model, so a smaller model saves less memory than it saves file. TinyChord-256KB-5s is a separate program. It runs 5-second clips, all its working memory is in 254 KB of on-chip memory, and it keeps no sound: each sample goes into the spectrogram as it arrives. On the board it gave the laptop's chord on 4,300 of 4,300 frames that way.
@@ -229,7 +229,7 @@ The chord recognizer is in `firmware/common/`. It is compiled twice, for the boa
 | [`models/`](models/) | Model files. Five are in git | `README.md` |
 | [`docs/`](docs/) | Documents, and [how to set up](docs/setup.md) | [Read more](#read-more) |
 
-`tools/flash.sh` puts a program and a model on the board, and `tools/README.md` lists every file in `tools/`. `chords` is the command that opens the app. Each folder in `firmware/` and `tools/` has a README that says what its files do. Five model files are in the repository: TinyChord-6.4MB, TinyChord-0.68MB, TinyChord-0.17MB, the model of TinyChord-256KB-5s and TinyChord-0.38MB-stream. ChordFormer's own weights are not, because they came without permission to pass them on. [`models/README.md`](models/README.md) lists every model and how to read its name.
+`tools/flash.sh` puts a program and a model on the board, and `tools/README.md` lists every file in `tools/`. `chords` is the command that opens the app, and `reproduce` the one that [reproduces the results](#reproduce-the-results). Each folder in `firmware/` and `tools/` has a README that says what its files do. Five model files are in the repository: TinyChord-6.4MB, TinyChord-0.68MB, TinyChord-0.17MB, the model of TinyChord-256KB-5s and TinyChord-0.38MB-stream. ChordFormer's own weights are not, because they came without permission to pass them on. [`models/README.md`](models/README.md) lists every model and how to read its name.
 
 ![The same code is compiled for the board and the laptop, and both read one model file](docs/figures/repo_map.svg)
 
@@ -248,6 +248,21 @@ The chord recognizer is in `firmware/common/`. It is compiled twice, for the boa
 ![The app's Live screen: the chord sounding now, its notes on a keyboard, the last 45 seconds of chords and the input level](docs/figures/app.png)
 
 The app is a text screen worked with the keys. The picture was drawn by [`tools/app/look.py`](tools/app/look.py), which shows the page with no board behind it, so the chords in it are made up.
+
+## Reproduce the results
+
+```
+./reproduce
+```
+
+One command, with no board. It gets the clone ready if `./chords --setup` has not been run, and then takes under a minute. It does two things:
+
+1. It makes a test sound of 24 chords and has every model in git name them on your computer, in the board's code compiled for it, at the clip lengths of the accuracy table. This checks that the models run on your computer. It is not a score: the sound is plain tones, not music.
+2. It works out the two tables of scores under [From ChordFormer to TinyChord](#from-chordformer-to-tinychord) again, from the results files in [`eval/results/`](eval/results/), which hold one row for each recording. It says where a number is not the README's.
+
+It prints both and writes them to `eval/own/reproduce/results.md`. [`tools/reproduce.py`](tools/reproduce.py) is the code.
+
+A clone cannot do the rest. To score a dataset from its audio takes the datasets' audio and two folders that are not public, and to time the board takes a Daisy Pod. [docs/setup.md](docs/setup.md) has the command for each.
 
 ## How we checked it
 

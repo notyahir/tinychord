@@ -1,0 +1,21 @@
+#!/bin/sh
+# The results in one command: ./reproduce
+#
+# It gets the clone ready if ./chords --setup has not been run, then runs tools/reproduce.py. That has every
+# model in git name the chords of a test sound on this computer, in the board's code, and works out the
+# README's tables of scores again from the results files in eval/results/. It needs no board and nothing
+# outside this repository, and takes about a minute once the clone is ready. tools/reproduce.py says what
+# it does not do, and why.
+here="$(cd "$(dirname "$0")" && pwd -P)"
+# The Python to use, picked as ./chords picks it. If there is none, ./chords --setup makes one.
+python="${TINYCHORD_PYTHON:-$here/.venv/bin/python}"
+[ -x "$python" ] || python="$here/../models/envs/chordformer/bin/python"
+if [ ! -x "$python" ]; then
+    if python3 -c "import numpy, soundfile" 2>/dev/null; then
+        python="$(command -v python3)"
+    else
+        sh "$here/tools/setup.sh" || exit 1
+        python="$here/.venv/bin/python"
+    fi
+fi
+exec "$python" -I -B "$here/tools/reproduce.py" "$@"
