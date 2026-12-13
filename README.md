@@ -44,7 +44,7 @@ Sound goes in and chord names come out. Three stages do the work, one after the 
 | Flash, beside the chip | 8 MB | Holds the program and the 6.4 MB model, which is copied to SDRAM at startup | Holds the program and the 0.23 MB model, which is read in place |
 | Internal flash | 128 KB | The bootloader | The bootloader |
 
-We name each version TinyChord-[size]-[clip length], or TinyChord-[size]-stream for the streaming model, which has no clip. The size is that of the model file, except for 256KB, which is the limit on its working memory. TinyChord-6.4MB-80s needs SDRAM. TinyChord-256KB-5s is a different, smaller model on 5-second clips. It computes only in on-chip memory, and reads its weights from flash.
+We name each version TinyChord-[size]-[clip length], or TinyChord-[size]-stream for the streaming model, which has no clip. The size is that of the network as the model file stores it, except for 256KB, which is the limit on its working memory. TinyChord-6.4MB-80s needs SDRAM. TinyChord-256KB-5s is a different, smaller model on 5-second clips. It computes only in on-chip memory, and reads its weights from flash.
 
 ## From ChordFormer to TinyChord
 
@@ -66,7 +66,7 @@ We report two scores, both the percentage of time that the answer is right.
 | TinyChord-0.68MB-80s | 1.03 million, 4-bit | 0.68 MB | 12.2 MB of SDRAM | 0.18 s | 47.0 | 36.1 |
 | TinyChord-0.17MB-80s | 0.27 million, 3-bit | 0.17 MB | 11.5 MB of SDRAM | 0.09 s | 40.7 | 28.0 |
 | TinyChord-6.4MB-5s | 6.05 million, 8-bit | 6.4 MB | not measured | 0.32 s (live, 1.6 s for a window) | 44.2 | 28.9 |
-| TinyChord-0.68MB-5s | 1.03 million, 4-bit | 0.68 MB | not measured | 0.12 s (0.61 s for a window) | 43.4 | 30.7 |
+| TinyChord-0.68MB-5s | 1.03 million, 4-bit | 0.68 MB | not measured | 0.12 s (0.61 s for a window) | 43.4 | 30.6 |
 | TinyChord-256KB-5s | 0.27 million, 3-bit | 0.23 MB | 254 KB on-chip, no SDRAM | 0.06 s | 38.4 | 24.9 |
 | *Laptop: one released copy of ChordFormer, whole recordings* | *6.05 million, floats* | *24.5 MB* | | | *49.5* | *38.4* |
 | *Laptop: the five released copies averaged, whole recordings* | *5 × 6.05 million, floats* | *123 MB* | | | *52.2* | *41.0* |
@@ -92,7 +92,7 @@ The TinyChord models rank as they do on JSIR. ChordFormer as released does not: 
 
 The fault goes away with pop in the training audio. We distilled TinyChord-0.17MB again with the audio of the first 70 of these songs added. Their chord labels are not used: the teacher supplies the targets. On the other 69 songs the new version names a seventh on 12% of plain-triad time, against 29% there for TinyChord-0.17MB, and three training runs agree to within a point. Its first score there is 79.3, against 78.2 (+1.1 ± 0.8). On the two held-out sets it is level with TinyChord-0.17MB within the noise (+3.7 ± 2.4 on the charts, most of it from one tune, and 0.0 ± 0.9 on guitar). On JSIR it scores 41.7 and 26.7, against 40.7 and 28.0: one point more on the first score and 1.3 less on the second. It was fixed on the pop songs and the held-out sets, and then scored on JSIR once. We did not separate the pop audio from the longer training it brings (38% more clips), and the new version has not run on the board, so the tables here still show TinyChord-0.17MB as first trained. Its model file and its results files are not in this repository.
 
-**Without a network.** Before neural networks, chord recognition folded the spectrogram to its 12 pitch classes, compared every frame with one fixed pattern for each chord, and smoothed the answer with a Viterbi pass. We built that on the board's front end to see what the network adds. It has no trained weights. Its settings, eleven at most, were chosen on recordings our models were trained on, and it was then scored once on the two held-out sets and on the 69 pop songs above, on a laptop. With everything fixed, its form with seventh chords was then scored once on JSIR, run in 80-second clips as the board runs a model: 32.2 on the first score and 18.0 on the second, against 40.7 and 28.0 for TinyChord-0.17MB-80s (8.4 ± 0.7 and 10.0 ± 0.9 under) and 45.3 and 32.4 for ChordFormer as released.
+**Without a network.** Before neural networks, chord recognition folded the spectrogram to its 12 pitch classes, compared every frame with one fixed pattern for each chord, and smoothed the answer with a Viterbi pass. We built that on the board's front end to see what the network adds. It has no trained weights. Its settings, eleven at most, were chosen on recordings our models were trained on, and it was then scored once on the two held-out sets and on the 69 pop songs above, on a laptop, each recording in one pass. With everything fixed, its form with seventh chords was then scored once on JSIR, run in 80-second clips as the board runs a model: 32.2 on the first score and 18.0 on the second, against 40.7 and 28.0 for TinyChord-0.17MB-80s (8.4 ± 0.7 and 10.0 ± 0.9 under) and 45.3 and 32.4 for ChordFormer as released.
 
 | Recognizer | Weights | Root and major/minor: held-out charts | guitar | pop, 69 songs | Seventh chords: held-out charts | guitar |
 |---|---|---|---|---|---|---|
@@ -101,7 +101,7 @@ The fault goes away with pop in the training audio. We distilled TinyChord-0.17M
 | TinyChord-0.17MB-80s | 0.17 MB | 79.0 | 73.9 | 78.2 | 71.0 | 43.2 |
 | TinyChord-6.4MB-80s | 6.4 MB | 83.3 | 76.5 | 82.6 | 78.8 | 58.6 |
 
-Root and major/minor comes most of the way without a network. The better of the two forms is 2.6 ± 2.8 points under TinyChord-0.17MB on the charts, 7.6 ± 2.0 under on guitar and 6.1 ± 1.4 under on pop. Seventh chords do not: 26.4 ± 4.2 and 8.4 ± 3.9 under. So most of what the network's 0.17 MB buys is the seventh chords. The two forms are two settings, and neither is the better one on all three sets. Built for the board as a test program, it takes 0.058 s for a second of sound, 0.057 of it the front end, against 0.09 s for all of TinyChord-0.17MB-80s, and it gave the laptop's chords on every frame of the seven clips timed. It is our own implementation of the method, not a published system such as Chordino. Its code and its results files are not in this repository.
+Root and major/minor comes most of the way without a network. The better of the two forms is 2.6 ± 2.8 points under TinyChord-0.17MB on the charts, 7.6 ± 2.0 under on guitar and 6.1 ± 1.4 under on pop. Seventh chords do not: 26.4 ± 4.2 and 8.4 ± 3.9 under. So most of what the network's 0.17 MB buys is the seventh chords. The two forms are two settings, and neither is the better one on all three sets. Built for the board as a test program, it takes 0.058 s for a second of sound, 0.057 of it the front end, against 0.09 s for all of TinyChord-0.17MB-80s, and it gave the laptop's chords on every frame of the seven clips timed. It is our own implementation of the method, not a published system such as Chordino. Its code and its results files are not in this repository. [`docs/results.pdf`](docs/results.pdf) runs the form with seventh chords in 80-second clips instead, which moves its five scores in the table by less than 0.1.
 
 **Every model we tested.** We made 106 models on the way. The figure shows the 65 that were scored at the setting the board uses: 80-second clips, on two held-out sets and not on JSIR. All but one were timed on the board, and all gave the laptop's chords on every frame. The numbers are in [`eval/results/models_scored.csv`](eval/results/models_scored.csv).
 
@@ -175,7 +175,7 @@ Each of these words means one thing everywhere in this repository: the documents
 | Change | Details | Effect |
 |---|---|---|
 | **Front end** | | |
-| One octave at a time | The sound is halved in rate seven times by a 95-tap filter. Each octave takes a 512-point FFT of its own copy, the top one and a half octaves a 1,024-point one | 9,472 butterflies a frame against 245,760 for one 65,536-point FFT. On the board one such FFT takes 194 ms, and our whole front end 1.7 ms a frame |
+| One octave at a time | The sound is halved in rate seven times by a 95-tap filter. Each octave takes a 512-point FFT of its own copy, the top one and a half octaves a 1,024-point one | 9,472 butterflies a frame against 245,760 for one 65,536-point FFT. On the board one such FFT takes 194 ms, and our whole front end 1.3 ms a frame |
 | Real-input FFT | *n* real samples as *n*/2 complex ones | Half the FFT work |
 | Streaming | One sample at a time. Frames are computed as they fill, and only the spectrogram is kept | 0.058 s for a second of sound, the whole front end, with all its tables in on-chip memory (0.072 with four of them left in flash) |
 | Mask indexing | Ring buffers indexed with masks and shifts | Front end 7% faster |

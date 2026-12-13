@@ -13,7 +13,7 @@ The chord recognizer, as C++ headers. The board's programs and the laptop tools 
 | `tiny_ram.h` | The network and decoder again, in less memory | 256 KB program, `tools/laptop/tiny_check.cpp` |
 | `clip_inbox.h` | Receives clips and commands from the laptop over USB | board only (needs libDaisy) |
 | `remote_flash.h` | Lets the laptop put the board in flashing mode | board only (needs libDaisy) |
-| `chord_lights.h` | The colours of the Pod's two lights for a chord | main program, `tools/laptop/chord_lights.cpp` |
+| `chord_lights.h` | The colours of the Pod's two lights for a chord | main program, streaming program, `tools/laptop/chord_lights.cpp` |
 | `chord_screen.h` | What the Pod's screen shows, on a Pod that has one: how a chord and the model are written, and the picture. Uses libDaisy's fonts | main program, `tools/laptop/chord_screen.cpp` |
 | `screen_i2c.h` | Sends that picture to the screen: the pages of it that changed | main program only (needs libDaisy) |
 | `chord_knobs.h` | The Pod's two knobs: the position each one gives, and the decoder's change penalty and seventh bonus at each position | main program, `tools/laptop/run_clips.cpp` |

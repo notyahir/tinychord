@@ -42,10 +42,11 @@ The terminal tools also write or open a small page of their own; `--no-open` sto
 
 You need:
 
-- A **Daisy Pod**: Electro-Smith's board with a Daisy Seed on it.
-- The **Arm compiler**, `arm-none-eabi-gcc`, and **`dfu-util`**. We used GNU Arm Embedded Toolchain 10.3-2021.10 and dfu-util 0.11.
+- A **Daisy Pod**: Electro-Smith's board with a Daisy Seed on it. The USB cable goes into the socket on the Daisy Seed itself. The Pod's own USB socket is not used.
+- The **Arm compiler**, `arm-none-eabi-gcc`, and **`dfu-util`**. We used GNU Arm Embedded Toolchain 10.3-2021.10 and dfu-util 0.11. Ours came with Electro-Smith's [Daisy toolchain](https://github.com/daisyaudio/DaisyToolchain) for macOS, version 0.2.0, which installs in `/Library/DaisyToolchain` and links its programs into `/usr/local`.
 - **libDaisy**, built. It is a part of [DaisyExamples](https://github.com/electro-smith/DaisyExamples): clone that with its submodules and run `make` in its `libDaisy` folder. We used libDaisy at commit `85172e2` (8 January 2024). The makefiles look for it in `~/Desktop/DaisyExamples/libDaisy`. Set `LIBDAISY_DIR` if yours is somewhere else.
-- On a Mac with an Apple chip: **Rosetta**, and an **Intel Homebrew libusb** at `/usr/local/opt/libusb`. `tools/board/dfu_send.py`, which writes the board's flash, runs `/usr/bin/python3` as an Intel program and loads that library. With another libusb, change the `LIBUSB` line of that file and the line under it.
+- The **libusb** that `dfu-util` is linked to, at `/usr/local/opt/libusb`. The Daisy toolchain puts it there. `tools/board/dfu_send.py`, which writes the board's flash, loads that library. With another libusb, change the `LIBUSB` line of that file and the line under it.
+- On a Mac with an Apple chip: **Rosetta** (`softwareupdate --install-rosetta`). The toolchain's programs and its libusb are Intel ones, so `dfu_send.py` runs `/usr/bin/python3` as an Intel program to load the library.
 
 A new board needs the Daisy bootloader once: `tools/flash.sh bootloader`. When `flash.sh` asks, use the board's BOOT and RESET buttons. Then:
 
@@ -108,4 +109,4 @@ TinyChord reads two more folders, and never writes to them. Neither comes with t
 - `TINYCHORD_RELEASED`: ChordFormer as its authors released it. The tools read its five released copies in `checkpoints/chordformer/*.sdict` and its source in `runtime_src/chordformer/`.
 - `TINYCHORD_TEST_CLIP`: one short sound file, the test clip that goes into every model file.
 
-GuitarSet (2.1 GB, from [Zenodo](https://zenodo.org/records/3371780)) goes in `data/guitarset/`, with its `annotation` and `audio_mono-pickup_mix` folders. Run `tools/score/guitarset_labels.py` first.
+GuitarSet (2.1 GB, from [Zenodo](https://zenodo.org/records/3371780)) goes in `data/guitarset/` of this repository, with its `annotation` and `audio_mono-pickup_mix` folders. Run `tools/score/guitarset_labels.py` first.

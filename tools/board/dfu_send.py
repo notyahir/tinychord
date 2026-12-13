@@ -23,7 +23,7 @@ import sys
 import time
 from pathlib import Path
 
-# The libusb here is the one our dfu-util is linked to (otool -L $(which dfu-util)), an Intel Homebrew library.
+# The libusb here is the one our dfu-util is linked to (otool -L $(which dfu-util)), the Daisy toolchain's, an Intel library.
 # So this script runs as an Intel program, as dfu-util does, and starts itself again that way if it was
 # started otherwise.
 LIBUSB = "/usr/local/opt/libusb/lib/libusb-1.0.0.dylib"

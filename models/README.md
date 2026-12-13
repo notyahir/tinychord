@@ -13,7 +13,7 @@ One folder for each model, and one file in it that the board reads: `data.bin`. 
 | `stream_0.17_8bit` | TinyChord-0.38MB-stream, the streaming model | 0.38 MB | 0.55 MB | yes |
 | `full` | ChordFormer as released (the first released copy), 8-bit weights | 6.38 MB | 7.00 MB | no |
 
-A whole file is larger than the weights because it also holds the 301 chords and a test clip that the board checks itself against. The main program runs every model but the streaming one, the 256 KB program the one made for it, and the streaming program (`firmware/stream_live`) only the streaming one.
+A whole file is larger than the weights because it also holds the 301 chords and a test clip that the board checks itself against. The main program runs every model but the streaming one, the 256 KB program the one made for it, and the streaming program (`firmware/stream_live`) only the streaming one. [`docs/results.pdf`](../docs/results.pdf) also scores TinyChord-0.70MB-stream, a second streaming model. It was trained and built outside this repository and has no folder here.
 
 ## How to read a name
 
